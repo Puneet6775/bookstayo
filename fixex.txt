@@ -1,0 +1,279 @@
+Listed directory anyhotelbooking
+Listed directory server
+Listed directory client
+Viewed package.json:1-11
+Viewed server.js:1-60
+Viewed package.json:1-22
+Listed directory routes
+Listed directory models
+Listed directory middleware
+Listed directory config
+Listed directory services
+Listed directory utils
+Listed directory src
+Listed directory pages
+Listed directory components
+Listed directory api
+Listed directory layout
+Listed directory overlays
+Viewed env.js:1-21
+Viewed db.js:1-21
+Viewed ensureSuperadmin.js:1-45
+Viewed auth.js:1-63
+Viewed auth.js:1-315
+Viewed index.js:1-250
+Viewed index.js:251-320
+Viewed api.js:1-100
+Searched for "requireAuth"
+Searched for "require"
+Viewed api.js:25-35
+Searched for "requireAuth"
+Searched for "requireAuth"
+Searched for "router.delete"
+Viewed api.js:780-820
+Searched for "router.post"
+Searched for "router.post"
+Viewed api.js:398-470
+Viewed api.js:471-550
+Viewed razorpayService.js:1-150
+Viewed api.js:1270-1330
+Viewed api.js:1331-1410
+Viewed emailService.js:1-100
+Viewed bookstayoClient.js:1-100
+Viewed bookstayoData.js:1-100
+Viewed bookstayoData.js:101-200
+Viewed api.js:620-670
+Searched for "router.get('/guests"
+Viewed api.js:900-950
+Searched for "getMappedGuests"
+Viewed bookstayoData.js:255-280
+Searched for "router.get('/invoices"
+Viewed api.js:1150-1195
+Viewed package.json:1-31
+Viewed main.jsx:1-23
+Viewed client.js:1-150
+Viewed vite.config.js:1-18
+Viewed App.jsx:1-120
+Viewed index.css:1-100
+Viewed NewBookingModal.jsx:1-100
+Viewed razorpay.js:1-307
+Viewed AuthPage.jsx:1-100
+Viewed GuestMessagesCard.jsx:1-85
+Viewed CalendarPage.jsx:1-100
+Viewed RoomsPage.jsx:1-100
+Viewed RoomsPage.jsx:101-200
+Viewed RoomsPage.jsx:201-300
+Searched for "onUpdateRoomStatus"
+Searched for "onUpdateRoomStatus"
+Viewed HousekeepingPage.jsx:1-80
+Searched for "onUpdateCleanliness"
+Viewed App.jsx:835-855
+Searched for "updateHousekeepingMutation"
+Viewed App.jsx:190-250
+Viewed App.jsx:250-280
+Searched for "ErrorBoundary"
+Searched for "findOne("
+Searched for "findOne"
+Viewed api.js:1765-1800
+Listed directory data
+Listed directory scripts
+Viewed .gitignore:1-9
+Viewed .env.example:1-15
+
+I have performed a comprehensive audit of your entire MERN application (`anyhotelbooking`). Below is a prioritized breakdown of the **critical flaws, security vulnerabilities, architectural logic bugs, and areas for improvement**, with direct file links and recommendations.
+
+---
+
+### 1. 🚨 Critical Security Vulnerabilities (High Risk)
+
+#### ① Unprotected API Endpoints (Missing Authentication)
+* **Location:** [server/routes/api.js](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/api.js#L30-L1857)
+* **The Flaw:** In `server/routes/api.js`, `requireAuth` is only applied to `/api/admins` ([api.js:L1634](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/api.js#L1634)). **Every other route is completely unauthenticated**:
+  - `GET/POST/DELETE /api/bookings`
+  - `GET/POST/PUT /api/guests` (exposes guests' full names, phone numbers, emails, Aadhaar IDs, and addresses)
+  - `GET/POST /api/invoices`, `/api/payment/*`
+  - `PUT /api/settings`
+* **Impact:** Anyone on the internet can query all guest PII, create fake bookings, cancel existing bookings, view revenue, or delete/modify hotel records.
+* **Better Way:** Mount `requireAuth` globally on `/api` in [server/server.js](file:///e:/webnestmedia2026/anyhotelbooking/server/server.js#L39-L40):
+  ```javascript
+  app.use('/api', requireAuth, apiRouter);
+  ```
+  Keep only public webhooks (like Razorpay webhook) exempt from `requireAuth`.
+
+---
+
+#### ② Password Reset Code Leaked in API Response & Auto-Filled in UI
+* **Location:** [server/routes/auth.js:L110-L115](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/auth.js#L110-L115) & [client/src/pages/AuthPage.jsx:L54-L58](file:///e:/webnestmedia2026/anyhotelbooking/client/src/pages/AuthPage.jsx#L54-L58)
+* **The Flaw:** When an admin requests a forgot-password reset, the server generates the 6-digit OTP and returns it in the plain-text HTTP response payload:
+  ```javascript
+  res.json({ success: true, resetCode, expiresIn: '15 minutes' });
+  ```
+  The client [AuthPage.jsx:L54-L55](file:///e:/webnestmedia2026/anyhotelbooking/client/src/pages/AuthPage.jsx#L54-L55) displays it and auto-fills it.
+* **Impact:** Anyone who knows an admin’s email address can trigger `/api/auth/forgot-password`, read the OTP from the response, and take over the admin account in seconds without email verification.
+* **Better Way:** Send the code or reset token **only** via email through `emailService.js`. Never return the secret code in the HTTP response.
+
+---
+
+#### ③ Backdoor Login/Reset via Email Wildcard
+* **Location:** [server/routes/auth.js:L46-L51](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/auth.js#L46-L51) & [L90-L95](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/auth.js#L90-L95)
+* **The Flaw:**
+  ```javascript
+  const admin = await Admin.findOne({
+    $or: [
+      { email: lookupEmail },
+      ...(lookupEmail.includes('bookstayo') ? [{ email: 'admin@stayflow.com' }] : []),
+      ...(lookupEmail.includes('stayflow') ? [{ email: 'admin@bookstayo.com' }] : [])
+    ]
+  });
+  ```
+* **Impact:** If an attacker inputs `attacker@bookstayo.xyz` into login or password reset, it resolves to `admin@stayflow.com`. Combined with the leaked reset code above, any email containing `"bookstayo"` can hijack the primary admin account.
+* **Better Way:** Query exact email matches only: `Admin.findOne({ email: lookupEmail })`.
+
+---
+
+#### ④ Hardcoded Payment Signature Bypass & Client-Supplied Amounts
+* **Location:** [server/services/razorpayService.js:L99-L101](file:///e:/webnestmedia2026/anyhotelbooking/server/services/razorpayService.js#L99-L101) & [server/routes/api.js:L1317-L1352](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/api.js#L1317-L1352)
+* **The Flaw:**
+  1. In `verifyPaymentSignature`:
+     ```javascript
+     if (razorpay_order_id.startsWith('order_test_') && razorpay_signature.startsWith('sim_sig_')) {
+       return true;
+     }
+     ```
+     Any client can craft an `order_test_*` ID with a `sim_sig_*` signature to pass payment verification.
+  2. In `POST /api/payment/verify`:
+     ```javascript
+     const paidAmount = Number(amount || ...);
+     inv.paidAmount = (inv.paidAmount || 0) + paidAmount;
+     ```
+     The server accepts `amount` from the request body! A malicious client can pay ₹1 on Razorpay (or ₹0 with simulation) and submit `{ amount: 100000 }` to mark any invoice as fully paid.
+* **Better Way:** Remove the test simulation signature bypass in production. Verify the amount directly from the official Razorpay payment entity (`razorpayPayment.amount / 100`) fetched via the Razorpay API, and compare it against the expected invoice balance.
+
+---
+
+#### ⑤ Unauthenticated Mass Assignment on Hotel Settings
+* **Location:** [server/routes/api.js:L1787-L1795](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/api.js#L1787-L1795)
+* **The Flaw:**
+  ```javascript
+  router.put('/settings', async (req, res) => {
+    const hotel = await Hotel.findOneAndUpdate({}, { $set: req.body }, { new: true, upsert: true });
+  ```
+* **Impact:** Without authentication or field whitelisting, anyone can overwrite tax rates, banking details, hotel name, or inject arbitrary fields into MongoDB.
+* **Better Way:** Protect with `requireAuth` + `requireSuperadmin`, and validate allowable fields explicitly.
+
+---
+
+#### ⑥ Stored XSS / DOM Injection
+* **Location:** [client/src/utils/razorpay.js:L177-L277](file:///e:/webnestmedia2026/anyhotelbooking/client/src/utils/razorpay.js#L177-L277) & [server/services/emailService.js:L99-L200](file:///e:/webnestmedia2026/anyhotelbooking/server/services/emailService.js#L99-L200)
+* **The Flaw:** `openSimulatedPaymentModal` injects raw unescaped values (`${hotelName}`, `${guestName}`, `${bookingId}`) directly into `container.innerHTML`. Similarly, `buildBookingEmailHtml` renders user-controlled strings into email templates without escaping.
+* **Impact:** Cross-Site Scripting (XSS) if guest names or booking notes contain HTML/scripts.
+* **Better Way:** Use standard React modals/portals for UI modals instead of raw DOM manipulation, and escape HTML entities (e.g., using `he` or `escape-html`) in email templates.
+
+---
+
+### 2. ⚠️ Critical Logic & Data Integrity Bugs
+
+#### ① Severe ID Collision Bug (Birthday Paradox)
+* **Location:** [server/routes/api.js:L420-L422](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/api.js#L420-L422) & [L470](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/api.js#L470)
+* **The Flaw:**
+  ```javascript
+  const newId = `BK-${Math.floor(10880 + Math.random() * 900)}`; // Only 900 possibilities!
+  const guestId = `G-${Math.floor(200 + Math.random() * 800)}`;   // Only 800 possibilities!
+  id: `INV-${Math.floor(2040 + Math.random() * 500)}`            // Only 500 possibilities!
+  ```
+* **Impact:** Because `id` has a `unique: true` index in [models/index.js](file:///e:/webnestmedia2026/anyhotelbooking/server/models/index.js#L57), ID collisions will start occurring after only ~30–40 bookings. When a collision occurs, MongoDB throws error `E11000 duplicate key` and the booking crashes.
+* **Better Way:** Use `crypto.randomUUID()` or `nanoid()`, or auto-incrementing sequential counters.
+
+---
+
+#### ② Split-Brain Architecture (Ghost Collections)
+* **Location:** [server/services/bookstayoData.js:L261-L269](file:///e:/webnestmedia2026/anyhotelbooking/server/services/bookstayoData.js#L261-L269) vs [server/routes/api.js:L901-L950](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/api.js#L901-L950)
+* **The Flaw:**
+  - `GET /api/guests` calls `getMappedGuests()`, which derives guests **strictly from BookStayo orders and local bookings in memory**.
+  - Meanwhile, `POST /api/guests` and `PUT /api/guests/:id` write to MongoDB's `Guest` collection!
+  - `GET /api/invoices` derives invoices in memory, ignoring all invoices saved and paid in the MongoDB `Invoice` collection.
+* **Impact:** Any guest or invoice created or edited via the CRM UI will **never appear** in `GET /api/guests` or `GET /api/invoices`. It writes to a "ghost collection" that is never read.
+* **Better Way:** Unify data sources: store all guests and invoices in MongoDB, and synchronize incoming BookStayo orders into MongoDB records rather than maintaining two competing models.
+
+---
+
+#### ③ Housekeeping Wipes Out Active Occupancy
+* **Location:** [client/src/App.jsx:L838-L841](file:///e:/webnestmedia2026/anyhotelbooking/client/src/App.jsx#L838-L841)
+* **The Flaw:**
+  ```javascript
+  onUpdateCleanliness={(number, cleanliness) => {
+    const status = cleanliness === 'Clean' || cleanliness === 'Inspected' ? 'Available' : 'Dirty';
+    updateHousekeepingMutation.mutate({ number, data: { cleanliness, status } });
+  }}
+  ```
+* **Impact:** If a guest is currently staying in room 204 (status: `Occupied`), and housekeeping marks the room `Clean` or `Inspected` after daily room service, the status is forcefully overwritten to `Available`! The room will now appear vacant and can be double-booked.
+* **Better Way:** Separate cleanliness status (`Clean`, `Dirty`, `Inspecting`) from room occupancy status (`Occupied`, `Available`, `Reserved`, `Maintenance`). Updating cleanliness must never mutate occupancy status unless a check-out has occurred.
+
+---
+
+#### ④ Timezone Date Shift on Calendar
+* **Location:** [client/src/pages/CalendarPage.jsx:L44-L54](file:///e:/webnestmedia2026/anyhotelbooking/client/src/pages/CalendarPage.jsx#L44-L54)
+* **The Flaw:**
+  ```javascript
+  const today = new Date();
+  today.setHours(0, 0, 0, 0); // Local midnight (e.g., IST UTC+5:30)
+  ...
+  const full = d.toISOString().slice(0, 10); // Converts local midnight to UTC!
+  ```
+* **Impact:** Midnight in IST (00:00:00) is 18:30:00 UTC of the **previous day**. Calling `toISOString().slice(0, 10)` sets the date string to yesterday, shifting all bookings on the calendar grid 1 day backward.
+* **Better Way:** Use local date formatting or `date-fns` (already in `package.json`):
+  ```javascript
+  import { format } from 'date-fns';
+  const full = format(d, 'yyyy-MM-dd');
+  ```
+
+---
+
+#### ⑤ No Overbooking Prevention
+* **Location:** [server/routes/api.js:L423-L466](file:///e:/webnestmedia2026/anyhotelbooking/server/routes/api.js#L423-L466)
+* **The Flaw:** When creating a booking, the code never verifies if `roomNumber` already has an active overlapping reservation between `checkIn` and `checkOut`. It immediately writes to MongoDB and overwrites `Room.nextStay`.
+* **Better Way:** Add a date-range overlap check before creating bookings:
+  ```javascript
+  const overlap = await Booking.findOne({
+    roomNumber,
+    status: { $nin: ['CANCELLED', 'CHECKED OUT'] },
+    checkIn: { $lt: checkOut },
+    checkOut: { $gt: checkIn }
+  });
+  if (overlap) return res.status(409).json({ error: 'Room is already booked for these dates' });
+  ```
+
+---
+
+### 3. ⚡ Architecture, Performance & Scalability
+
+| Area | Current Issue | Recommended Solution |
+| :--- | :--- | :--- |
+| **Monolithic Component** | [client/src/App.jsx](file:///e:/webnestmedia2026/anyhotelbooking/client/src/App.jsx) is **1,070 lines long** with 15+ modals, 15+ queries, 10+ mutations, and heavy prop drilling. | Split into React Context / Zustand stores and feature-specific components. Move modals into their respective pages. |
+| **No Client Routing** | Navigation relies on `useState('dashboard')`. | Install `react-router-dom`. Allow bookmarking, URLs (e.g., `/bookings/BK-1082`, `/rooms`), and browser back/forward navigation. |
+| **Missing Pagination** | `Booking.find()`, `getMappedBookings()`, and `getMappedHotels()` load the entire database into memory on every request without `limit` or `skip`. | Implement cursor or page-based pagination (`page=1&limit=20`) on both server and client. |
+| **Query Storms** | `invalidateAll()` ([App.jsx:L216-L223](file:///e:/webnestmedia2026/anyhotelbooking/client/src/App.jsx#L216-L223)) refetches 7 queries simultaneously on every single mutation. | Invalidate only the specific query related to the mutation (e.g., only `['bookings']` and `['rooms']`). |
+| **In-Memory Cache Leak** | [server/services/bookstayoClient.js:L21](file:///e:/webnestmedia2026/anyhotelbooking/server/services/bookstayoClient.js#L21) uses an unbounded `new Map()`. Stale keys are never purged unless queried again. | Use an LRU cache (e.g., `lru-cache`) with a maximum entry cap or Redis. |
+| **Local Dev Proxy Config** | In [client/vite.config.js:L10-L15](file:///e:/webnestmedia2026/anyhotelbooking/client/vite.config.js#L10-L15) and [client/src/api/client.js:L3-L5](file:///e:/webnestmedia2026/anyhotelbooking/client/src/api/client.js#L3-L5), the frontend defaults to `https://server.crm.bookstayo.com/api`. | Point Vite proxy and `client.js` to `http://localhost:5000` during development so local backend edits are actually used. |
+| **No Error Boundaries** | The client has no `<ErrorBoundary />`. | Wrap `<App />` or individual route modules in React Error Boundaries to prevent full white-screen crashes on unhandled render errors. |
+| **Server Crash on DB Failure** | In [server/server.js:L50-L52](file:///e:/webnestmedia2026/anyhotelbooking/server/server.js#L50-L52) & [server/config/db.js:L16-L19](file:///e:/webnestmedia2026/anyhotelbooking/server/config/db.js#L16-L19), if MongoDB fails to connect, the server continues booting and runs `ensureSuperadmin()`, hanging or crashing on first request. | Exit process on fatal connection failure (`process.exit(1)`) or handle retries before binding to the HTTP port. |
+
+---
+
+### 4. 🧹 Code Smells & Cleanliness
+
+1. **Date/Time Storage Anti-Pattern:**
+   - Schemas in [server/models/index.js](file:///e:/webnestmedia2026/anyhotelbooking/server/models/index.js) store relative strings like `default: "Just now"` or `default: "Due today"` directly into the database. These strings never update and make date filtering or TTL indexes impossible. Always store ISO dates or timestamps (`Date.now()`).
+2. **Repository Bloat:**
+   - [server.zip](file:///e:/webnestmedia2026/anyhotelbooking/server.zip) (4.8 MB) and `client/dist.zip` (468 KB) are sitting directly in the source tree. Add `*.zip` to [.gitignore](file:///e:/webnestmedia2026/anyhotelbooking/.gitignore).
+3. **Dead Code / Unused Props:**
+   - `onUpdateRoomStatus` in [client/src/pages/RoomsPage.jsx:L35](file:///e:/webnestmedia2026/anyhotelbooking/client/src/pages/RoomsPage.jsx#L35) is declared but never referenced anywhere in the component or passed from `App.jsx`.
+
+---
+
+### Recommended Next Steps
+
+1. **Security Patch:** Protect all `/api` routes with `requireAuth` in `server.js` and remove the reset code from the `forgot-password` response.
+2. **Fix Payment Flow:** Remove `sim_sig_` bypass and verify amounts strictly through the Razorpay backend API.
+3. **Unify Data Models:** Eliminate the split-brain guest/invoice logic so writes and reads point to the same MongoDB collections.
+4. **Add URL Routing:** Introduce `react-router-dom` to decouple `App.jsx` into clean, maintainable page components.

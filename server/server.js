@@ -1,0 +1,61 @@
+import './config/env.js';
+import express from 'express';
+import cors from 'cors';
+import { ENV } from './config/env.js';
+import { connectDB } from './config/db.js';
+import { ensureSuperadmin } from './utils/ensureSuperadmin.js';
+import apiRouter from './routes/api.js';
+import authRouter from './routes/auth.js';
+
+const app = express();
+const PORT = ENV.PORT;
+
+app.use(cors());
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  }
+}));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Request logging middleware
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
+});
+
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    database: ENV.MONGODB_URI ? 'configured' : 'missing',
+    bookstayo: ENV.BOOKSTAYO_API_KEY ? 'configured' : 'missing',
+    razorpay: ENV.RAZORPAY_KEY_ID ? 'configured' : 'missing',
+    app: 'StayFlow Hotel CRM API',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Mount REST API Router
+app.use('/api/auth', authRouter);
+app.use('/api', apiRouter);
+
+// Global Error Handler
+app.use((err, req, res, next) => {
+  console.error("Internal Server Error:", err);
+  res.status(500).json({ error: "Internal Server Error", message: err.message });
+});
+
+// Start Server after connecting to MongoDB Atlas
+const startServer = async () => {
+  await connectDB();
+  await ensureSuperadmin();
+  app.listen(PORT, () => {
+    console.log(`🚀 StayFlow Hotel CRM Server running on http://localhost:${PORT}`);
+    console.log(`📡 MongoDB Atlas REST API mounted at http://localhost:${PORT}/api`);
+  });
+};
+
+startServer();
+

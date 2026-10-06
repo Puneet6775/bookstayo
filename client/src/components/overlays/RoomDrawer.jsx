@@ -1,0 +1,341 @@
+import React, { useState, useEffect } from 'react';
+import { X, User, Sparkles, Wrench, Clock, ShieldCheck, CheckCircle2, ChevronRight, Phone, Mail, FileText } from 'lucide-react';
+import { Badge } from '../common/Badge';
+import { Button } from '../common/Button';
+import { ContactActions } from '../common/ContactActions';
+
+export function RoomDrawer({
+  isOpen,
+  onClose,
+  room,
+  stayDates,
+  onMarkClean,
+  onAssignRoom,
+  onCreateTicket,
+  onCheckInGuest,
+  onViewBooking
+}) {
+  const [cleanStatus, setCleanStatus] = useState(room?.cleanliness || 'Clean');
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+
+  useEffect(() => {
+    setCleanStatus(room?.cleanliness || 'Clean');
+    setActiveImageIdx(0);
+  }, [room?.number, room?.images]);
+
+  if (!isOpen || !room) return null;
+
+  const handleCleanToggle = () => {
+    const nextStatus = cleanStatus === 'Clean' ? 'Dirty' : cleanStatus === 'Dirty' ? 'Inspected' : 'Clean';
+    setCleanStatus(nextStatus);
+    if (onMarkClean) onMarkClean(room.number, nextStatus);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-hidden">
+      {/* Backdrop tint with blur */}
+      <div
+        className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
+        onClick={onClose}
+      />
+
+      <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
+        <div className="w-screen max-w-md bg-white shadow-drawer border-l border-slate-100 transform transition ease-in-out duration-300 animate-in slide-in-from-right flex flex-col">
+          {/* Header */}
+          <div className="p-6 pb-4 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-xl font-bold text-slate-900">{room.number}</h2>
+              <span className="text-xs px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-medium">
+                {room.type}
+              </span>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Scrollable Content */}
+          <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar overscroll-contain p-6 space-y-6">
+            {/* Status Pill & Stay Dates */}
+            <div className="flex items-center justify-between gap-2">
+              <Badge variant={room.status} size="md">
+                {room.status}
+              </Badge>
+              {stayDates?.checkIn && (
+                <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+                  {stayDates.checkIn} → {stayDates.checkOut} ({stayDates.nights || 1}N)
+                </span>
+              )}
+            </div>
+
+            {Array.isArray(room.images) && room.images.length > 0 && (
+              <div className="space-y-2.5">
+                <div className="h-48 w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100 relative group">
+                  <img
+                    src={room.images[activeImageIdx] || room.images[0]}
+                    alt={room.type}
+                    className="w-full h-full object-cover transition-all duration-300"
+                  />
+                  {room.images.length > 1 && (
+                    <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-slate-900/60 backdrop-blur-xs text-white text-[10px] font-semibold shadow-sm pointer-events-none">
+                      {activeImageIdx + 1} / {room.images.length}
+                    </div>
+                  )}
+                </div>
+
+                {room.images.length > 1 && (
+                  <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5">
+                    {room.images.map((src, idx) => {
+                      const isSelected = activeImageIdx === idx;
+                      return (
+                        <button
+                          key={`${src}-${idx}`}
+                          type="button"
+                          onClick={() => setActiveImageIdx(idx)}
+                          title={`Room photo ${idx + 1}`}
+                          className={`h-12 w-16 shrink-0 rounded-xl overflow-hidden border transition-all cursor-pointer ${
+                            isSelected
+                              ? 'ring-2 ring-lime-500 border-lime-500 scale-[1.03] shadow-sm opacity-100'
+                              : 'border-slate-200 hover:border-slate-300 opacity-70 hover:opacity-100'
+                          }`}
+                        >
+                          <img
+                            src={src}
+                            alt=""
+                            className="w-full h-full object-cover pointer-events-none"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {room.available != null && (
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100">
+                  <div className="text-[10px] text-emerald-700 font-semibold">Available</div>
+                  <div className="text-lg font-black text-emerald-800">{room.available}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-100">
+                  <div className="text-[10px] text-amber-700 font-semibold">Booked</div>
+                  <div className="text-lg font-black text-amber-800">{room.booked || 0}</div>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="text-[10px] text-slate-500 font-semibold">Units</div>
+                  <div className="text-lg font-black text-slate-800">{room.quantity || 0}</div>
+                </div>
+              </div>
+            )}
+
+            {/* ROOM SPECIFICATIONS */}
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Room Specifications
+              </h4>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+                <div className="flex items-center justify-between text-xs text-slate-700 font-semibold">
+                  <span>{room.hotelName || room.floor || 'Property'}{room.address ? ` • ${room.address}` : ''}</span>
+                  <span className="text-slate-500 font-normal">{room.size || `₹${Number(room.basePrice || 0).toLocaleString('en-IN')}`}</span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Amenities: {Array.isArray(room.amenities) ? room.amenities.join(', ') : (room.amenities || 'AC, WiFi, Minibar, Safe, Balcony')}
+                </p>
+              </div>
+            </div>
+
+            {/* CURRENT OCCUPANT */}
+            {room.currentOccupant ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                    Current Occupant
+                  </h4>
+                  {room.currentOccupant.resId && (
+                    <button
+                      onClick={() => onViewBooking && onViewBooking(room.currentOccupant.resId)}
+                      className="text-xs font-semibold text-lime-600 hover:text-lime-700"
+                    >
+                      View Booking
+                    </button>
+                  )}
+                </div>
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="font-bold text-sm text-slate-900">{room.currentOccupant.name}</div>
+                    <div className="text-xs text-slate-500 font-medium">{room.currentOccupant.resId}</div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span>Check-in: {room.currentOccupant.checkIn}</span>
+                    <span>Check-out: {room.currentOccupant.checkOut}</span>
+                  </div>
+                  {(room.currentOccupant.phone || room.currentOccupant.email) && (
+                    <div className="pt-2 border-t border-slate-200/60 space-y-2">
+                      <div className="flex items-center justify-between text-xs text-slate-600">
+                        <span className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-slate-400" /> {room.currentOccupant.phone || room.currentOccupant.email}</span>
+                        {room.currentOccupant.vip && <Badge variant="VIP GUEST">VIP Guest</Badge>}
+                      </div>
+                      <ContactActions
+                        name={room.currentOccupant.name}
+                        phone={room.currentOccupant.phone}
+                        email={room.currentOccupant.email}
+                        checkIn={room.currentOccupant.checkIn}
+                        checkOut={room.currentOccupant.checkOut}
+                        bookingId={room.currentOccupant.resId}
+                        hotelName={room.hotelName}
+                        roomType={room.type}
+                        showLabels
+                        actions={['whatsapp', 'email', 'call']}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Current Occupant
+                </h4>
+                <div className="p-4 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
+                  No guest currently occupying this room.
+                </div>
+              </div>
+            )}
+
+            {/* NEXT UPCOMING STAY */}
+            {room.nextStay && (
+              <div className="space-y-2">
+                <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Next Upcoming Stay
+                </h4>
+                <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="font-bold text-sm text-slate-900">{room.nextStay.guest}</div>
+                    <div className="text-xs text-slate-500 font-medium">{room.nextStay.resId}</div>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-500">
+                    <span>Check-in: {room.nextStay.checkIn}</span>
+                    <span>Check-out: {room.nextStay.checkOut}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {Array.isArray(room.reservations) && room.reservations.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Mapped Reservations
+                </h4>
+                <div className="space-y-2">
+                  {room.reservations.slice(0, 6).map((reservation) => (
+                    <button
+                      key={reservation.id}
+                      type="button"
+                      onClick={() => onViewBooking && onViewBooking(reservation.id)}
+                      className="w-full p-3 bg-white rounded-xl border border-slate-100 text-left hover:border-lime-200 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-800 truncate">{reservation.guest}</span>
+                        <span className="text-[10px] font-bold text-slate-400">{reservation.id}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        {reservation.checkIn} → {reservation.checkOut} · {reservation.status}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* HOUSEKEEPING & MAINTENANCE */}
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Housekeeping & Maintenance
+              </h4>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Cleanliness:</span>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={cleanStatus}>{cleanStatus}</Badge>
+                    <span className="text-[11px] text-slate-400">Last cleaned: Today 8:00 AM</span>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Assigned Attendant:</span>
+                  <span className="font-semibold text-slate-800">{room.assignedAttendant || 'Neha D.'}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Maintenance:</span>
+                  <span className={room.status === 'Maintenance' ? 'font-semibold text-rose-600' : 'font-semibold text-emerald-600'}>
+                    {room.status === 'Maintenance' ? 'AC Issue In Progress' : 'No issues reported'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* ROOM UTILIZATION HISTORY */}
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Room Utilization History
+              </h4>
+              <div className="divide-y divide-slate-100 bg-slate-50 rounded-2xl border border-slate-100 overflow-hidden">
+                {(room.history || [
+                  { guest: "Amit Kapoor", dates: "Aug 28 - Sep 1", amount: 18200 },
+                  { guest: "Sonia Rao", dates: "Aug 22 - Aug 25", amount: 14500 },
+                  { guest: "Vikram Desai", dates: "Aug 15 - Aug 18", amount: 12800 }
+                ]).map((hist, i) => (
+                  <div key={i} className="p-3.5 flex items-center justify-between">
+                    <div>
+                      <div className="font-semibold text-xs text-slate-800">{hist.guest}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">{hist.dates}</div>
+                    </div>
+                    <div className="font-bold text-xs text-slate-900">
+                      ₹{hist.amount.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Sticky Actions Footer matching room-drawer-open.png */}
+          <div className="p-4 bg-white border-t border-slate-100 space-y-2">
+            <Button
+              variant="primary"
+              className="w-full py-3"
+              onClick={() => {
+                if (room.currentOccupant) {
+                  onCheckInGuest && onCheckInGuest(room);
+                } else {
+                  onAssignRoom && onAssignRoom(room);
+                }
+              }}
+            >
+              {room.currentOccupant ? 'Manage Check-in / Checkout' : 'Assign Room'}
+            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleCleanToggle}
+              >
+                Mark {cleanStatus === 'Clean' ? 'Dirty' : 'Clean'}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onCreateTicket && onCreateTicket(room)}
+              >
+                Create Ticket
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
