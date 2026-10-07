@@ -52,22 +52,40 @@ export default function App() {
   const [currentModule, setCurrentModule] = useState('dashboard');
 
   // ─── Admin Authentication State ───────────────────────────────────────────
-  const [adminUser, setAdminUser] = useState(() => authStorage.getAdmin());
+  const [adminUser, setAdminUser] = useState(() => {
+    const token = authStorage.getToken();
+    const admin = authStorage.getAdmin();
+    return (token && admin) ? admin : null;
+  });
 
-  // Session verification on mount
+  // Listen for unauthorized 401 events globally
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setAdminUser(null);
+    };
+    window.addEventListener('stayflow_unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('stayflow_unauthorized', handleUnauthorized);
+  }, []);
+
+  // Session verification on mount (only clear session if server explicitly returns 401)
   useEffect(() => {
     const token = authStorage.getToken();
     if (token) {
       api.getMe()
         .then(res => {
-          if (res.admin) {
+          if (res && res.admin) {
             setAdminUser(res.admin);
             authStorage.setAdmin(res.admin);
           }
         })
-        .catch(() => {
-          authStorage.clear();
-          setAdminUser(null);
+        .catch((err) => {
+          console.warn('Session verification notice:', err?.message);
+          // ONLY clear session if server explicitly rejected the token (401 Unauthorized)
+          // NEVER clear on network errors, offline, or transient connection issues
+          if (err?.status === 401 || err?.message?.includes('401') || err?.message?.toLowerCase().includes('unauthorized')) {
+            authStorage.clear();
+            setAdminUser(null);
+          }
         });
     }
   }, []);
@@ -120,6 +138,7 @@ export default function App() {
   const [newBookingOpen, setNewBookingOpen] = useState(false);
   const [preselectedRoomForBooking, setPreselectedRoomForBooking] = useState(null);
   const [preselectedGuestForBooking, setPreselectedGuestForBooking] = useState(null);
+  const [preselectedHotelForBooking, setPreselectedHotelForBooking] = useState(null);
   const [checkInOutModalOpen, setCheckInOutModalOpen] = useState(false);
   const [selectedBookingForCheckInOut, setSelectedBookingForCheckInOut] = useState(null);
   const [folioModalOpen, setFolioModalOpen] = useState(false);
@@ -960,8 +979,22 @@ export default function App() {
             <HotelsPage
               hotels={currentHotels}
               onOpenHotel={(hotel) => {
+                const hId = String(hotel?.hotelId || hotel?.id || 'ALL');
+                setSelectedHotelId(hId);
                 setSelectedHotelName(hotel?.name || 'ALL');
+                authStorage.setSelectedHotelId(hId);
                 setCurrentModule('rooms');
+              }}
+              onBookHotel={(hotel) => {
+                const hId = String(hotel?.hotelId || hotel?.id);
+                setSelectedHotelId(hId);
+                setSelectedHotelName(hotel?.name || 'ALL');
+                authStorage.setSelectedHotelId(hId);
+                const hotelRooms = currentRooms.filter(r => String(r.hotelId) === hId || (r.hotelName && r.hotelName.toLowerCase() === (hotel?.name || '').toLowerCase()));
+                const targetRoom = hotelRooms.find(r => r.status === 'Available') || hotelRooms[0] || null;
+                setPreselectedHotelForBooking(hotel);
+                setPreselectedRoomForBooking(targetRoom);
+                setNewBookingOpen(true);
               }}
             />
           )}
@@ -1230,6 +1263,7 @@ export default function App() {
           setNewBookingOpen(false);
           setPreselectedRoomForBooking(null);
           setPreselectedGuestForBooking(null);
+          setPreselectedHotelForBooking(null);
         }}
         onSubmit={(data) => createBookingMutation.mutateAsync(data)}
         rooms={currentRooms}
@@ -1238,6 +1272,7 @@ export default function App() {
         onStaffCreated={() => queryClient.invalidateQueries({ queryKey: ['staff'] })}
         preselectedRoom={preselectedRoomForBooking}
         preselectedGuest={preselectedGuestForBooking}
+        preselectedHotel={preselectedHotelForBooking}
         initialDates={stayDates}
         currentUser={adminUser}
         isSuperadmin={isSuperadmin}

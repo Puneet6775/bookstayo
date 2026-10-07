@@ -253,7 +253,86 @@ function unwrapHotelPayload(payload) {
   return { hotel: payload, room_types: payload.room_types || [], gallery: payload.gallery || [] };
 }
 
-export function mapHotel(payload) {
+export function calculateRoomTax(price, rawTax, hotelTaxRate = null) {
+  const p = Number(price) || 0;
+  if (p <= 0) {
+    return {
+      tax: rawTax ?? null,
+      taxRate: 0,
+      taxAmount: 0,
+      cgst: 0,
+      sgst: 0,
+      totalPrice: 0
+    };
+  }
+
+  let rate = hotelTaxRate != null ? Number(hotelTaxRate) : null;
+  let amount = 0;
+
+  if (rawTax !== null && rawTax !== undefined && rawTax !== '') {
+    if (typeof rawTax === 'object') {
+      rate = Number(rawTax.rate ?? rawTax.percentage ?? rawTax.gst ?? (hotelTaxRate || (p > 7500 ? 18 : 12)));
+      amount = rawTax.amount != null ? Number(rawTax.amount) : Math.round(p * (rate / 100));
+    } else {
+      const num = Number(rawTax);
+      if (!isNaN(num)) {
+        if (num > 0 && num <= 100) {
+          rate = num;
+          amount = Math.round(p * (rate / 100));
+        } else if (num > 100) {
+          amount = Math.round(num);
+          rate = Math.round((amount / p) * 100);
+        }
+      }
+    }
+  }
+
+  // Fallback tax rate if unresolved: standard Indian GST hospitality slabs (or hotel tax rate)
+  if (rate == null) {
+    rate = p > 7500 ? 18 : 12;
+  }
+
+  if (!amount && rate > 0) {
+    amount = Math.round(p * (rate / 100));
+  }
+
+  const cgst = Math.round(amount / 2);
+  const sgst = amount - cgst;
+
+  return {
+    tax: rawTax ?? null,
+    taxRate: rate,
+    taxAmount: amount,
+    cgst,
+    sgst,
+    totalPrice: p + amount
+  };
+}
+
+export function mapRatePlans(plans = [], roomPrice = 0, rawTax = null, hotelTaxRate = null) {
+  if (!Array.isArray(plans)) return [];
+  return plans.map((plan) => {
+    const extraPrice = toNumber(plan.extra_price, 0);
+    const planBasePrice = toNumber(plan.total_price, roomPrice + extraPrice);
+    const taxCalc = calculateRoomTax(planBasePrice, rawTax, hotelTaxRate);
+    return {
+      name: plan.name || 'Standard Plan',
+      extraPrice,
+      badge: plan.badge || '',
+      items: Array.isArray(plan.items) ? plan.items : [],
+      disclaimer: plan.disclaimer || '',
+      basePrice: planBasePrice,
+      tax: taxCalc.tax,
+      taxRate: taxCalc.taxRate,
+      taxAmount: taxCalc.taxAmount,
+      cgst: taxCalc.cgst,
+      sgst: taxCalc.sgst,
+      totalPrice: taxCalc.totalPrice
+    };
+  });
+}
+
+export function mapHotel(payload, hotelTaxRate = null) {
   const { hotel, room_types: roomTypes, gallery } = unwrapHotelPayload(payload);
   const galleryCategories = mapGalleryCategories(gallery);
   const images = galleryCategories.length
@@ -272,23 +351,46 @@ export function mapHotel(payload) {
     baseQuantity: toInt(hotel.base_quantity),
     gallery: images,
     galleryCategories,
-    roomTypes: (roomTypes || []).map((type) => ({
-      optionValueId: type.option_value_id,
-      name: type.name || 'Room',
-      price: toNumber(type.price, toNumber(hotel.base_price)),
-      mrp: toNumber(type.mrp),
-      quantity: Math.max(0, toInt(type.quantity, 0)),
-      images: imagesForRoomType({ gallery: images, galleryCategories }, type.name)
-    }))
+    roomTypes: (roomTypes || []).map((type) => {
+      const price = toNumber(type.price, toNumber(hotel.base_price));
+      const taxCalc = calculateRoomTax(price, type.tax, hotelTaxRate);
+      const ratePlans = mapRatePlans(type.rate_plans, price, type.tax, hotelTaxRate);
+      return {
+        optionValueId: type.option_value_id,
+        name: type.name || 'Room',
+        price,
+        mrp: toNumber(type.mrp),
+        quantity: Math.max(0, toInt(type.quantity, 0)),
+        tax: type.tax ?? null,
+        taxRate: taxCalc.taxRate,
+        taxAmount: taxCalc.taxAmount,
+        cgst: taxCalc.cgst,
+        sgst: taxCalc.sgst,
+        totalPrice: taxCalc.totalPrice,
+        priceWithTax: taxCalc.totalPrice,
+        ratePlans,
+        images: imagesForRoomType({ gallery: images, galleryCategories }, type.name)
+      };
+    })
   };
 
   if (!mapped.roomTypes.length) {
+    const fallbackPrice = mapped.basePrice > 0 ? mapped.basePrice : 2500;
+    const taxCalc = calculateRoomTax(fallbackPrice, null, hotelTaxRate);
     mapped.roomTypes = [{
       optionValueId: mapped.hotelId,
       name: 'Standard Room',
-      price: mapped.basePrice > 0 ? mapped.basePrice : 2500,
+      price: fallbackPrice,
       mrp: 0,
       quantity: Math.max(1, mapped.baseQuantity || 1),
+      tax: null,
+      taxRate: taxCalc.taxRate,
+      taxAmount: taxCalc.taxAmount,
+      cgst: taxCalc.cgst,
+      sgst: taxCalc.sgst,
+      totalPrice: taxCalc.totalPrice,
+      priceWithTax: taxCalc.totalPrice,
+      ratePlans: [],
       images: mapped.gallery || []
     }];
   }
@@ -298,14 +400,24 @@ export function mapHotel(payload) {
 
 function withFallbackRoomTypes(hotel) {
   if (hotel.roomTypes && hotel.roomTypes.length) return hotel;
+  const fallbackPrice = hotel.basePrice > 0 ? hotel.basePrice : 2500;
+  const taxCalc = calculateRoomTax(fallbackPrice, null);
   return {
     ...hotel,
     roomTypes: [{
       optionValueId: hotel.hotelId,
       name: 'Standard Room',
-      price: hotel.basePrice > 0 ? hotel.basePrice : 2500,
+      price: fallbackPrice,
       mrp: 0,
       quantity: Math.max(1, hotel.baseQuantity || 1),
+      tax: null,
+      taxRate: taxCalc.taxRate,
+      taxAmount: taxCalc.taxAmount,
+      cgst: taxCalc.cgst,
+      sgst: taxCalc.sgst,
+      totalPrice: taxCalc.totalPrice,
+      priceWithTax: taxCalc.totalPrice,
+      ratePlans: [],
       images: hotel.gallery || []
     }]
   };
@@ -456,6 +568,14 @@ export function mapHotelsToRooms(hotels = [], bookings = [], today = todayISO(),
         view: hotel.address ? hotel.address.split(',')[0] : hotel.name,
         size: '',
         basePrice: type.price,
+        tax: type.tax ?? null,
+        taxRate: type.taxRate ?? (type.price > 7500 ? 18 : 12),
+        taxAmount: type.taxAmount ?? Math.round(type.price * ((type.taxRate ?? (type.price > 7500 ? 18 : 12)) / 100)),
+        cgst: type.cgst ?? Math.round((type.taxAmount ?? 0) / 2),
+        sgst: type.sgst ?? ((type.taxAmount ?? 0) - Math.round((type.taxAmount ?? 0) / 2)),
+        totalPrice: type.totalPrice ?? (type.price + (type.taxAmount ?? 0)),
+        priceWithTax: type.priceWithTax ?? type.totalPrice ?? (type.price + (type.taxAmount ?? 0)),
+        ratePlans: type.ratePlans || [],
         quantity: qty,
         available: qty,
         booked: 0,

@@ -560,6 +560,14 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
     // 4. Create Hotel-wise Invoice in MongoDB
     const invoiceId = `INV-H${assignedHotelId}-${Date.now().toString().slice(-6)}`;
     const lineNights = Number(nights) || 1;
+    const matchedRoomType = match?.roomTypes?.find((rt) => rt.name === newBooking.roomType);
+    const applicableTaxRate = req.body.taxRate != null
+      ? Number(req.body.taxRate)
+      : (matchedRoomType?.taxRate ?? (match?.taxRate ?? (numAmount > 7500 ? 18 : 12)));
+    const calculatedTax = req.body.tax != null
+      ? Number(req.body.tax)
+      : Math.round(numAmount * (applicableTaxRate / 100));
+    const calculatedTotal = numAmount + calculatedTax;
     const newInvoice = await Invoice.create({
       id: invoiceId,
       bookingId: newBookingId,
@@ -584,14 +592,14 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
         }
       ],
       subtotal: numAmount,
-      taxRate: 12,
-      tax: Math.round(numAmount * 0.12),
+      taxRate: applicableTaxRate,
+      tax: calculatedTax,
       discount: 0,
-      total: Math.round(numAmount * 1.12),
+      total: calculatedTotal,
       paidAmount: numPaid,
-      balance: Math.max(0, Math.round(numAmount * 1.12) - numPaid),
+      balance: Math.max(0, calculatedTotal - numPaid),
       paymentMethod: numPaid > 0 ? 'Card / UPI' : 'Pending',
-      status: numPaid >= Math.round(numAmount * 1.12) ? 'Paid' : numPaid > 0 ? 'Partial' : 'Unpaid'
+      status: numPaid >= calculatedTotal ? 'Paid' : numPaid > 0 ? 'Partial' : 'Unpaid'
     });
 
     // Log & notify

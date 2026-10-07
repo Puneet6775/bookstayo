@@ -1,4 +1,4 @@
-import { Booking, BookingOverlay, Invoice, Guest } from '../models/index.js';
+import { Booking, BookingOverlay, Invoice, Guest, Hotel } from '../models/index.js';
 import {
   fetchAllOrders,
   fetchHotel,
@@ -181,8 +181,20 @@ export async function getMappedHotels(forceRefresh = false) {
     return cachedHotels;
   }
 
-  const payloads = await fetchHotels();
-  const hotels = (payloads || []).map(mapHotel);
+  const [payloads, dbHotels] = await Promise.all([
+    fetchHotels(),
+    Hotel.find().lean().catch(() => [])
+  ]);
+  const dbHotelMap = new Map();
+  dbHotels.forEach((h) => {
+    if (h.hotelId != null) dbHotelMap.set(Number(h.hotelId), h);
+  });
+
+  const hotels = (payloads || []).map((p) => {
+    const rawId = p?.hotel?.hotel?.hotel_id || p?.hotel?.hotel_id || p?.hotel_id;
+    const dbH = rawId != null ? dbHotelMap.get(Number(rawId)) : null;
+    return mapHotel(p, dbH?.taxRate != null ? dbH.taxRate : null);
+  });
 
   await Promise.all(hotels.filter((hotel) => !hotel.gallery.length).map(async (hotel) => {
     try {
@@ -200,13 +212,14 @@ export async function getMappedHotels(forceRefresh = false) {
 }
 
 export async function getMappedHotel(id, dates = {}) {
-  const [payload, galleryPayload] = await Promise.all([
+  const [payload, galleryPayload, dbHotel] = await Promise.all([
     fetchHotel(id),
-    fetchHotelGallery(id).catch(() => null)
+    fetchHotelGallery(id).catch(() => null),
+    Hotel.findOne({ hotelId: Number(id) }).lean().catch(() => null)
   ]);
   if (!payload) return null;
 
-  const hotel = mapHotel(payload);
+  const hotel = mapHotel(payload, dbHotel?.taxRate != null ? dbHotel.taxRate : null);
   if (galleryPayload) {
     const mappedGallery = mapGallery(galleryPayload, hotel.hotelId);
     if (mappedGallery.images.length) hotel.gallery = mappedGallery.images;

@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
-import { Search, MapPin, BedDouble, IndianRupee, ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react';
+import { Search, MapPin, BedDouble, IndianRupee, ChevronLeft, ChevronRight, Image as ImageIcon, CalendarPlus } from 'lucide-react';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 
-function HotelCard({ hotel, onOpenHotel }) {
+function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
   const gallery = Array.isArray(hotel.gallery) && hotel.gallery.length > 0
     ? hotel.gallery
     : (hotel.image ? [hotel.image] : []);
@@ -15,11 +14,14 @@ function HotelCard({ hotel, onOpenHotel }) {
     (acc, type) => acc + Math.max(1, Number(type.quantity || 0)),
     0
   );
-  const minPrice = (hotel.roomTypes || []).reduce((min, type) => {
+  const minRoom = (hotel.roomTypes || []).reduce((min, type) => {
     const price = Number(type.price || 0);
     if (!price) return min;
-    return min == null ? price : Math.min(min, price);
+    return min == null || price < Number(min.price || 0) ? type : min;
   }, null);
+  const minPrice = minRoom ? Number(minRoom.price || 0) : null;
+  const minPriceTax = minRoom ? Number(minRoom.taxAmount || 0) : 0;
+  const minPriceTotal = minRoom ? Number(minRoom.totalPrice || (minPrice + minPriceTax)) : minPrice;
 
   const handlePrev = (e) => {
     e.stopPropagation();
@@ -142,12 +144,22 @@ function HotelCard({ hotel, onOpenHotel }) {
             </div>
           </div>
           <div className="p-2.5 bg-slate-50 rounded-xl">
-            <div className="text-slate-400 flex items-center gap-1">
-              <IndianRupee className="w-3.5 h-3.5" /> From
+            <div className="text-slate-400 flex items-center justify-between">
+              <span className="flex items-center gap-1"><IndianRupee className="w-3.5 h-3.5" /> From</span>
+              {minRoom?.taxRate > 0 && (
+                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/60">
+                  +{minRoom.taxRate}% GST
+                </span>
+              )}
             </div>
             <div className="font-extrabold text-slate-900 mt-0.5">
               {minPrice != null ? `₹${minPrice.toLocaleString('en-IN')}` : '—'}
             </div>
+            {minPriceTax > 0 && (
+              <div className="text-[10px] text-slate-500 font-medium">
+                ₹{minPriceTotal.toLocaleString('en-IN')} incl. tax
+              </div>
+            )}
           </div>
         </div>
 
@@ -155,9 +167,12 @@ function HotelCard({ hotel, onOpenHotel }) {
           {(hotel.roomTypes || []).slice(0, 4).map((type) => (
             <span
               key={type.optionValueId || type.name}
-              className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-lime-50 text-lime-800 border border-lime-100"
+              className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-lime-50 text-lime-800 border border-lime-100 flex items-center gap-1"
             >
-              {type.name}
+              <span>{type.name}</span>
+              <span className="text-slate-500 font-mono text-[9px]">
+                ₹{Number(type.totalPrice || type.price).toLocaleString('en-IN')}
+              </span>
             </span>
           ))}
           {(hotel.roomTypes || []).length > 4 && (
@@ -167,14 +182,30 @@ function HotelCard({ hotel, onOpenHotel }) {
           )}
         </div>
 
-        <div className="pt-1 mt-auto">
+        <div className="pt-2 mt-auto grid grid-cols-2 gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            icon={CalendarPlus}
+            className="w-full font-bold shadow-xs text-xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              onBookHotel && onBookHotel(hotel);
+            }}
+          >
+            Book Now
+          </Button>
           <Button
             variant="outline"
             size="sm"
-            className="w-full"
-            onClick={() => onOpenHotel && onOpenHotel(hotel)}
+            icon={BedDouble}
+            className="w-full text-xs font-semibold text-slate-700 hover:text-slate-900"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenHotel && onOpenHotel(hotel);
+            }}
           >
-            View rooms
+            View Rooms
           </Button>
         </div>
       </div>
@@ -182,7 +213,7 @@ function HotelCard({ hotel, onOpenHotel }) {
   );
 }
 
-export function HotelsPage({ hotels = [], onOpenHotel }) {
+export function HotelsPage({ hotels = [], onOpenHotel, onBookHotel }) {
   const [search, setSearch] = useState('');
 
   const filtered = hotels.filter((hotel) => {
@@ -231,6 +262,7 @@ export function HotelsPage({ hotels = [], onOpenHotel }) {
               key={hotel.hotelId || hotel.id}
               hotel={hotel}
               onOpenHotel={onOpenHotel}
+              onBookHotel={onBookHotel}
             />
           ))}
         </div>

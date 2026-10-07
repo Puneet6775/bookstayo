@@ -148,6 +148,60 @@ export function RoomDrawer({
               </div>
             </div>
 
+            {/* TARIFF & TAX BREAKDOWN */}
+            <div className="space-y-2">
+              <h4 className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                Tariff & Tax Calculation
+              </h4>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2 text-xs">
+                <div className="flex justify-between items-center text-slate-600">
+                  <span className="text-slate-500">Nightly Base Tariff:</span>
+                  <span className="font-extrabold text-slate-900">₹{Number(room.basePrice || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between items-center text-slate-600">
+                  <span className="text-slate-500">
+                    GST @ {room.taxRate ?? (Number(room.basePrice || 0) > 7500 ? 18 : 12)}%
+                    <span className="text-[10px] text-slate-400 block">
+                      (CGST: ₹{Number(room.cgst || Math.round((room.taxAmount || 0) / 2)).toLocaleString('en-IN')} + SGST: ₹{Number(room.sgst || Math.round((room.taxAmount || 0) / 2)).toLocaleString('en-IN')})
+                    </span>
+                  </span>
+                  <span className="font-bold text-emerald-700">
+                    +₹{Number(room.taxAmount || Math.round(Number(room.basePrice || 0) * ((room.taxRate || 12) / 100))).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center pt-2 border-t border-slate-200/80 font-bold">
+                  <span className="text-slate-800">Total Nightly Rate (incl. tax):</span>
+                  <span className="text-sm font-black text-lime-700">
+                    ₹{Number(room.totalPrice || (Number(room.basePrice || 0) + Number(room.taxAmount || 0))).toLocaleString('en-IN')}
+                  </span>
+                </div>
+
+                {/* Rate Plans if present */}
+                {room.ratePlans && room.ratePlans.length > 0 && (
+                  <div className="pt-2 border-t border-slate-200/60 space-y-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Available Rate Plans:</span>
+                    {room.ratePlans.map((plan, idx) => (
+                      <div key={idx} className="p-2.5 rounded-xl bg-white border border-lime-200/80 space-y-1">
+                        <div className="flex justify-between items-center font-bold text-slate-900">
+                          <span>{plan.name}</span>
+                          <span className="text-lime-700">₹{Number(plan.totalPrice || plan.basePrice).toLocaleString('en-IN')}</span>
+                        </div>
+                        <div className="flex justify-between text-[11px] text-slate-500">
+                          <span>Extra: +₹{plan.extraPrice}</span>
+                          <span>Tax: ₹{plan.taxAmount} ({plan.taxRate}%)</span>
+                        </div>
+                        {plan.badge && (
+                          <span className="inline-block px-1.5 py-0.5 bg-lime-100 text-lime-800 text-[9px] font-bold rounded">
+                            {plan.badge}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
             {/* CURRENT OCCUPANT */}
             {room.currentOccupant ? (
               <div className="space-y-2">

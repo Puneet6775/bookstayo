@@ -27,6 +27,18 @@ export function GlobalSearchOverlay({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleGlobalKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [isOpen, onClose]);
+
   const search = async (q) => {
     setLoading(true);
     try {
@@ -115,12 +127,24 @@ export function GlobalSearchOverlay({
           />
           {query && (
             <button
+              type="button"
               onClick={() => { setQuery(''); search(''); }}
-              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100"
+              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+              title="Clear search query"
+              aria-label="Clear search input"
             >
               <X className="w-4 h-4" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer shrink-0 border border-slate-200/80 hover:border-slate-300 ml-1"
+            title="Close modal (Esc)"
+            aria-label="Close search modal"
+          >
+            <X className="w-4 h-4 text-slate-600" />
+          </button>
         </div>
 
         {/* Results List */}

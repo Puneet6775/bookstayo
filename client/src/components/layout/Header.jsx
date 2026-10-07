@@ -1,5 +1,4 @@
-import React from 'react';
-import { Search, Plus, Bell, MessageSquare, Command, LogOut, Building2, Crown, ShieldCheck, User, ChevronDown, Menu } from 'lucide-react';
+import { Search, Plus, Bell, MessageSquare, Command, Building2, Crown, ShieldCheck, User, ChevronDown, Menu } from 'lucide-react';
 import { Button } from '../common/Button';
 
 export function Header({
@@ -204,15 +203,6 @@ export function Header({
                 </div>
               </div>
             </button>
-            {onLogout && (
-              <button
-                onClick={onLogout}
-                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer shrink-0"
-                title="Sign Out"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            )}
           </div>
         )}
       </div>

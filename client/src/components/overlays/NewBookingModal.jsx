@@ -53,6 +53,7 @@ export function NewBookingModal({
   onStaffCreated = null,
   preselectedRoom = null,
   preselectedGuest = null,
+  preselectedHotel = null,
   initialDates = null,
   currentUser = null,
   isSuperadmin = false
@@ -134,17 +135,28 @@ export function NewBookingModal({
     }
   }, [isOpen, staff]);
 
-  // Sync state whenever modal opens or preselectedRoom/initialDates change
+  // Sync state whenever modal opens or preselectedRoom/preselectedHotel/initialDates change
   useEffect(() => {
     if (isOpen) {
       const userHotelId = (!isSuperadmin && currentUser?.hotelId) ? Number(currentUser.hotelId) : null;
       const userHotelName = (!isSuperadmin && currentUser?.hotelName) ? currentUser.hotelName : null;
 
-      const effectiveRooms = userHotelId || userHotelName
-        ? rooms.filter(r => (userHotelId && r.hotelId != null) ? Number(r.hotelId) === userHotelId : (userHotelName && r.hotelName ? r.hotelName.toLowerCase() === userHotelName.toLowerCase() : true))
-        : rooms;
+      const targetHotel = preselectedHotel || (preselectedRoom?.hotelName ? hotels.find(h => h.name === preselectedRoom.hotelName) : null);
 
-      const roomToUse = preselectedRoom || effectiveRooms.find(r => r.number === formData.roomNumber) || effectiveRooms.find(r => r.status === 'Available') || effectiveRooms[0] || rooms[0] || null;
+      const effectiveRooms = targetHotel
+        ? rooms.filter(r => (targetHotel.hotelId && r.hotelId != null) ? Number(r.hotelId) === Number(targetHotel.hotelId) : (targetHotel.name && r.hotelName ? r.hotelName.toLowerCase() === targetHotel.name.toLowerCase() : true))
+        : (userHotelId || userHotelName
+            ? rooms.filter(r => (userHotelId && r.hotelId != null) ? Number(r.hotelId) === userHotelId : (userHotelName && r.hotelName ? r.hotelName.toLowerCase() === userHotelName.toLowerCase() : true))
+            : rooms);
+
+      const roomToUse = preselectedRoom || effectiveRooms.find(r => r.number === formData.roomNumber) || effectiveRooms.find(r => r.status === 'Available') || effectiveRooms[0] || (targetHotel?.roomTypes?.[0] ? {
+        number: `${targetHotel.slug || 'HTL'}-01`,
+        type: targetHotel.roomTypes[0].name,
+        basePrice: targetHotel.roomTypes[0].price,
+        hotelId: targetHotel.hotelId,
+        hotelName: targetHotel.name
+      } : null) || rooms[0] || null;
+
       const inDate = initialDates?.checkIn || formData.checkIn || new Date().toISOString().split('T')[0];
       const outDate = initialDates?.checkOut || formData.checkOut || new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
       const d1 = new Date(inDate);
@@ -153,7 +165,7 @@ export function NewBookingModal({
       const price = Number(roomToUse?.basePrice || 0);
       const total = price * calcNights;
 
-      const matchedHotel = hotels.find(h => 
+      const matchedHotel = targetHotel || hotels.find(h => 
         (userHotelId && Number(h.hotelId || h.id) === userHotelId) ||
         (userHotelName && h.name === userHotelName) ||
         (roomToUse?.hotelName && h.name === roomToUse.hotelName)
@@ -186,7 +198,7 @@ export function NewBookingModal({
       setStep(1);
       setCreatedResult(null);
     }
-  }, [isOpen, preselectedRoom, preselectedGuest, initialDates, currentUser, isSuperadmin]);
+  }, [isOpen, preselectedRoom, preselectedGuest, preselectedHotel, initialDates, currentUser, isSuperadmin]);
 
   const hotelOptions = hotels.length
     ? hotels.map(h => h.name)
@@ -936,7 +948,7 @@ export function NewBookingModal({
               {/* Billing Amounts */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Total Amount (₹)</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">Tariff Subtotal (₹)</label>
                   <input
                     type="number"
                     value={formData.amount}
@@ -955,6 +967,36 @@ export function NewBookingModal({
                   />
                 </div>
               </div>
+
+              {/* Tax & GST Calculation Breakdown */}
+              {(() => {
+                const roomTaxRate = currentRoomInfo?.taxRate ?? (Number(formData.amount / Math.max(1, formData.nights)) > 7500 ? 18 : 12);
+                const taxAmount = Math.round(Number(formData.amount || 0) * (roomTaxRate / 100));
+                const totalWithTax = Number(formData.amount || 0) + taxAmount;
+                const balanceDue = Math.max(0, totalWithTax - Number(formData.paidAmount || 0));
+                return (
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-xs space-y-1.5">
+                    <div className="flex justify-between text-slate-600">
+                      <span>Room Subtotal:</span>
+                      <span className="font-semibold text-slate-900">₹{Number(formData.amount || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>GST @ {roomTaxRate}% (CGST + SGST):</span>
+                      <span className="font-semibold text-emerald-700">+₹{taxAmount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between pt-1 border-t border-slate-200 font-bold text-slate-900">
+                      <span>Estimated Grand Total (incl. GST):</span>
+                      <span className="text-lime-700 font-black">₹{totalWithTax.toLocaleString('en-IN')}</span>
+                    </div>
+                    {balanceDue > 0 && (
+                      <div className="flex justify-between text-[11px] text-amber-700 pt-0.5">
+                        <span>Balance Folio at Check-in:</span>
+                        <span className="font-bold">₹{balanceDue.toLocaleString('en-IN')}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Special Requests */}
               <div>

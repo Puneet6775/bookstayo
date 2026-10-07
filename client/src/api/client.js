@@ -1,8 +1,17 @@
 // StayFlow Hotel Booking CRM API Client
-// Bound to local/configured Express server via Vite proxy (/api)
-const DEFAULT_API_BASE = '/api';
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE)
-  .replace(/\/+$/, '');
+// In development: uses Vite proxy (/api -> localhost:5000)
+// In production on crm.bookstayo.com: targets https://server.crm.bookstayo.com/api
+const resolveApiBase = () => {
+  if (import.meta.env.VITE_API_BASE_URL) {
+    return import.meta.env.VITE_API_BASE_URL;
+  }
+  if (typeof window !== 'undefined' && window.location.hostname === 'crm.bookstayo.com') {
+    return 'https://server.crm.bookstayo.com/api';
+  }
+  return '/api';
+};
+
+const API_BASE = resolveApiBase().replace(/\/+$/, '');
 
 export const authStorage = {
   getToken: () => localStorage.getItem('stayflow_admin_token'),
@@ -55,8 +64,13 @@ async function fetchJson(endpoint, options = {}) {
     const errorData = await response.json().catch(() => ({}));
     if (response.status === 401 && !endpoint.includes('/auth/login')) {
       authStorage.clear();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('stayflow_unauthorized'));
+      }
     }
-    throw new Error(errorData.message || errorData.error || `Request failed with status ${response.status}`);
+    const error = new Error(errorData.message || errorData.error || `Request failed with status ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
 
   return response.json();

@@ -10,7 +10,22 @@ import authRouter from './routes/auth.js';
 const app = express();
 const PORT = ENV.PORT;
 
-app.use(cors());
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (
+      origin === 'https://crm.bookstayo.com' ||
+      origin.endsWith('.bookstayo.com') ||
+      origin.startsWith('http://localhost')
+    ) {
+      return callback(null, true);
+    }
+    return callback(null, true);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-hotel-id', 'x-tenant-id']
+}));
 app.use(express.json({
   limit: '10mb',
   verify: (req, res, buf) => {
@@ -25,7 +40,18 @@ app.use((req, res, next) => {
   next();
 });
 
-// Health check endpoint
+// Root & Health check endpoints
+app.get('/', (req, res) => {
+  res.json({
+    status: 'ok',
+    app: 'StayFlow Hotel CRM API Server',
+    backend: 'https://server.crm.bookstayo.com',
+    frontend: 'https://crm.bookstayo.com',
+    health: '/api/health',
+    timestamp: new Date().toISOString()
+  });
+});
+
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',

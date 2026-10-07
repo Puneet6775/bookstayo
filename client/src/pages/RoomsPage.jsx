@@ -600,7 +600,13 @@ export function RoomsPage({
 // ─── Individual Room Card Component ──────────────────────────────────────────
 function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom }) {
   const pricePerNight = Number(room.basePrice || 0);
-  const totalStayPrice = pricePerNight * nights;
+  const taxRate = room.taxRate ?? (pricePerNight > 7500 ? 18 : 12);
+  const taxPerNight = room.taxAmount != null ? Number(room.taxAmount) : Math.round(pricePerNight * (taxRate / 100));
+  const totalPricePerNight = room.totalPrice != null ? Number(room.totalPrice) : (pricePerNight + taxPerNight);
+
+  const baseStayPrice = pricePerNight * nights;
+  const stayTax = taxPerNight * nights;
+  const totalStayPrice = totalPricePerNight * nights;
 
   const isAvailable = (room.available != null ? room.available > 0 : room.status === 'Available');
   const availableCount = room.available != null ? room.available : (room.status === 'Available' ? (room.quantity || 1) : 0);
@@ -669,20 +675,50 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom }) {
         </div>
 
         {/* Tariff Breakdown */}
-        <div className="p-2.5 bg-slate-50 rounded-xl space-y-1 text-xs">
+        <div className="p-2.5 bg-slate-50 rounded-xl space-y-1.5 text-xs">
           <div className="flex justify-between items-center text-slate-600">
-            <span className="text-slate-400">Nightly Rate:</span>
+            <span className="text-slate-400">Nightly Base:</span>
             <span className="font-extrabold text-slate-900">
               ₹{pricePerNight.toLocaleString('en-IN')}
             </span>
           </div>
+
+          <div className="flex justify-between items-center text-[11px] text-slate-500">
+            <span className="flex items-center gap-1 text-slate-400">
+              <span>GST ({taxRate}%):</span>
+            </span>
+            <span className="font-semibold text-emerald-700">
+              +₹{taxPerNight.toLocaleString('en-IN')}
+            </span>
+          </div>
+
           <div className="flex justify-between items-center text-slate-600 pt-1 border-t border-slate-200/60">
-            <span className="text-slate-400">Total for {nights}N:</span>
+            <span className="text-slate-500 font-medium">Nightly (incl. tax):</span>
+            <span className="font-bold text-slate-900">
+              ₹{totalPricePerNight.toLocaleString('en-IN')}
+            </span>
+          </div>
+
+          <div className="flex justify-between items-center pt-1 border-t border-slate-200/60">
+            <span className="text-slate-500 font-semibold">{nights}N Total:</span>
             <span className="font-black text-lime-700 text-sm">
               ₹{totalStayPrice.toLocaleString('en-IN')}
             </span>
           </div>
         </div>
+
+        {/* Rate Plans preview if available */}
+        {room.ratePlans && room.ratePlans.length > 0 && (
+          <div className="px-2.5 py-1.5 bg-lime-50/70 border border-lime-200/60 rounded-xl text-[10px] space-y-0.5">
+            <div className="flex items-center justify-between text-lime-900 font-bold">
+              <span>{room.ratePlans[0].name}</span>
+              <span>₹{Number(room.ratePlans[0].totalPrice || room.ratePlans[0].basePrice).toLocaleString('en-IN')}/N</span>
+            </div>
+            {room.ratePlans[0].badge && (
+              <span className="text-[9px] text-emerald-700 font-medium">★ {room.ratePlans[0].badge}</span>
+            )}
+          </div>
+        )}
 
         {/* Occupant / Stay Status */}
         {room.currentOccupant ? (
