@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Select } from '../common/Select';
+import { ConfirmationModal } from '../common/ConfirmationModal';
 import {
   User,
   Mail,
@@ -39,6 +40,7 @@ export function UserProfileModal({ isOpen, onClose, adminUser, onProfileUpdated 
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [uploadedFileInfo, setUploadedFileInfo] = useState(null);
+  const [confirmRemovePhoto, setConfirmRemovePhoto] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -605,7 +607,7 @@ export function UserProfileModal({ isOpen, onClose, adminUser, onProfileUpdated 
                       {formData.avatar && (
                         <button
                           type="button"
-                          onClick={handleRemoveAvatar}
+                          onClick={() => setConfirmRemovePhoto(true)}
                           className="px-3 py-2 text-xs font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -739,6 +741,22 @@ export function UserProfileModal({ isOpen, onClose, adminUser, onProfileUpdated 
           </div>
         </form>
       </div>
+
+      {/* Confirmation Dialog for Avatar Photo Removal */}
+      <ConfirmationModal
+        isOpen={confirmRemovePhoto}
+        onClose={() => setConfirmRemovePhoto(false)}
+        onConfirm={() => {
+          handleRemoveAvatar();
+          setConfirmRemovePhoto(false);
+        }}
+        title="Remove Profile Photo?"
+        message="Are you sure you want to remove your custom profile photo? Your initials will be displayed instead."
+        confirmText="Yes, Remove Photo"
+        cancelText="Keep Photo"
+        variant="danger"
+        type="delete"
+      />
     </Modal>
   );
 }

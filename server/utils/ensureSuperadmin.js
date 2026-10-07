@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { Admin, Hotel } from '../models/index.js';
+import { Admin, Hotel, Payment, Invoice, Task, Staff } from '../models/index.js';
 import { isSuperadminRole } from '../middleware/auth.js';
 import { ROLE_PRESETS } from '../config/permissions.js';
 import { getMappedHotels } from '../services/bookstayoData.js';
@@ -131,7 +131,70 @@ export async function ensureSuperadmin() {
       console.log(`✅ Hotel Admin seeded: admin.bliss@stayflow.com / admin123 (Hotel: ${hotel2.name})`);
     }
 
-    // 3. Initialize Hotel settings in MongoDB if not present
+    // Seed Hotel 2 Employee (Front Desk Staff)
+    const existingH2Staff = await Admin.findOne({ email: 'staff.bliss@stayflow.com' });
+    if (!existingH2Staff) {
+      await Admin.create({
+        name: 'Rahul Verma (Front Desk)',
+        email: 'staff.bliss@stayflow.com',
+        password: staffPassword,
+        role: 'Employee',
+        isOwner: false,
+        hotelId: hotel2.hotelId,
+        hotelName: hotel2.name,
+        tenantId: `HTL-002`,
+        designation: 'Front Desk Lead',
+        permissions: ROLE_PRESETS.FrontDesk,
+        status: 'Active',
+        department: 'Front Desk',
+        location: 'Mussoorie'
+      });
+      console.log(`✅ Hotel Employee seeded: staff.bliss@stayflow.com / staff123 (Hotel: ${hotel2.name})`);
+    }
+
+    // 3. Backfill tenantId on any existing records missing tenantId
+    await Admin.updateMany(
+      { hotelId: 1, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-001', hotelName: hotel1.name } }
+    );
+    await Admin.updateMany(
+      { hotelId: 2, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-002', hotelName: hotel2.name } }
+    );
+    await Payment.updateMany(
+      { hotelId: 1, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-001', hotelName: hotel1.name } }
+    );
+    await Payment.updateMany(
+      { hotelId: 2, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-002', hotelName: hotel2.name } }
+    );
+    await Invoice.updateMany(
+      { hotelId: 1, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-001', hotelName: hotel1.name } }
+    );
+    await Invoice.updateMany(
+      { hotelId: 2, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-002', hotelName: hotel2.name } }
+    );
+    await Staff.updateMany(
+      { hotelId: 1, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-001', hotelName: hotel1.name } }
+    );
+    await Staff.updateMany(
+      { hotelId: 2, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-002', hotelName: hotel2.name } }
+    );
+    await Task.updateMany(
+      { hotelId: 1, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-001', hotelName: hotel1.name } }
+    );
+    await Task.updateMany(
+      { hotelId: 2, $or: [{ tenantId: { $exists: false } }, { tenantId: '' }, { tenantId: null }] },
+      { $set: { tenantId: 'HTL-002', hotelName: hotel2.name } }
+    );
+
+    // 4. Initialize Hotel settings in MongoDB if not present
     for (const h of [hotel1, hotel2]) {
       const existingSetting = await Hotel.findOne({ hotelId: Number(h.hotelId) });
       if (!existingSetting) {

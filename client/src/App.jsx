@@ -44,6 +44,7 @@ import { UserPermissionsModal } from './components/overlays/UserPermissionsModal
 import { NewTaskModal } from './components/overlays/NewTaskModal';
 import { hasPermission } from './utils/permissions';
 import { TablePageSkeleton, RoomGridSkeleton } from './components/common/Skeleton';
+import { ConfirmationModal } from './components/common/ConfirmationModal';
 import { ToastContainer, showToast } from './components/common/Toast';
 
 export default function App() {
@@ -71,10 +72,25 @@ export default function App() {
     }
   }, []);
 
-  const handleLogout = async () => {
-    await api.logout();
-    setAdminUser(null);
-    queryClient.clear();
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handlePromptLogout = () => {
+    setLogoutConfirmOpen(true);
+  };
+
+  const handleConfirmLogout = async () => {
+    try {
+      setIsLoggingOut(true);
+      await api.logout();
+    } catch (e) {
+      console.warn('Logout error:', e);
+    } finally {
+      setIsLoggingOut(false);
+      setLogoutConfirmOpen(false);
+      setAdminUser(null);
+      queryClient.clear();
+    }
   };
 
   // Modal / Drawer states
@@ -755,14 +771,29 @@ export default function App() {
     }));
   });
 
-  const liveMappedRooms = Array.isArray(rooms) && rooms.some((r) => r.hotelId != null);
+  const isHotelMatch = (item) => {
+    if (!item) return false;
+    if (!hotelScopeId && !hotelScopeName) return true;
+    if (hotelScopeId && item.hotelId != null) {
+      return Number(item.hotelId) === Number(hotelScopeId);
+    }
+    if (hotelScopeName && item.hotelName) {
+      return item.hotelName.toLowerCase() === hotelScopeName.toLowerCase();
+    }
+    if (!isSuperadmin && adminUser?.tenantId && item.tenantId) {
+      return item.tenantId === adminUser.tenantId;
+    }
+    return !hotelScopeId && !hotelScopeName;
+  };
+
+  const liveMappedRooms = Array.isArray(rooms) && rooms.length > 0;
   const apiRooms = liveMappedRooms
-    ? (hotelScopeName ? rooms.filter(r => r.hotelName === hotelScopeName) : rooms)
+    ? ((hotelScopeId || hotelScopeName) ? rooms.filter(isHotelMatch) : rooms)
     : [];
   const currentRooms = apiRooms.length > 0 ? apiRooms : roomsFromHotels;
   const allBookings = bookings.length > 0 ? bookings : (currentSummary.todaysBookings || []);
-  const currentBookings = hotelScopeName
-    ? allBookings.filter(b => b.hotelName === hotelScopeName)
+  const currentBookings = (hotelScopeId || hotelScopeName)
+    ? allBookings.filter(isHotelMatch)
     : allBookings;
   const unreadNotifs = (currentSummary.notifications || []).filter(n => n.unread).length || 0;
   const unreadMsgs = (currentSummary.guestMessages || []).filter(m => m.unread).length || 0;
@@ -804,7 +835,7 @@ export default function App() {
         unreadMsgs={unreadMsgs}
         adminUser={adminUser}
         onOpenProfile={() => setProfileModalOpen(true)}
-        onLogout={handleLogout}
+        onLogout={handlePromptLogout}
         isOpen={mobileNavOpen}
         onClose={() => setMobileNavOpen(false)}
         isCollapsed={sidebarCollapsed}
@@ -825,7 +856,7 @@ export default function App() {
           unreadMsgs={unreadMsgs}
           adminUser={adminUser}
           onOpenProfile={() => setProfileModalOpen(true)}
-          onLogout={handleLogout}
+          onLogout={handlePromptLogout}
           hotels={hotels}
           selectedHotelId={selectedHotelId}
           onSelectHotel={(hId) => {
@@ -1208,6 +1239,8 @@ export default function App() {
         preselectedRoom={preselectedRoomForBooking}
         preselectedGuest={preselectedGuestForBooking}
         initialDates={stayDates}
+        currentUser={adminUser}
+        isSuperadmin={isSuperadmin}
       />
 
       {/* 7. Check-in & Check-out Desk Modal */}
@@ -1324,13 +1357,28 @@ export default function App() {
         currentUser={adminUser}
         hotels={hotels}
         onSave={(data) => {
-          if (userToEdit?.id) {
-            updateUserMutation.mutate({ id: userToEdit.id, data });
+          const userId = userToEdit?.id || userToEdit?._id;
+          if (userId) {
+            updateUserMutation.mutate({ id: userId, data });
           } else {
             createUserMutation.mutate(data);
           }
         }}
         isSaving={createUserMutation.isPending || updateUserMutation.isPending}
+      />
+
+      {/* 14. Sign Out Confirmation Dialog */}
+      <ConfirmationModal
+        isOpen={logoutConfirmOpen}
+        onClose={() => setLogoutConfirmOpen(false)}
+        onConfirm={handleConfirmLogout}
+        isLoading={isLoggingOut}
+        title="Sign Out of BookStayo?"
+        message="Are you sure you want to log out? Your active session will be ended and you will need to sign in again to access the dashboard."
+        confirmText="Yes, Log Out"
+        cancelText="Stay Signed In"
+        type="logout"
+        variant="warning"
       />
 
       {/* Global Toast Notification System */}

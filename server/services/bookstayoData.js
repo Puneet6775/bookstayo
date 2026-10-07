@@ -270,7 +270,7 @@ export async function getMappedGuests(hotelId = null) {
 
   const derived = deriveGuests(bookings);
   const map = new Map();
-  derived.forEach(g => map.set(g.id || g.email || g.phone, g));
+  derived.forEach(g => map.set(g.id || `${g.hotelId}_${g.email || g.phone}`, g));
   mongoGuests.forEach(mg => {
     map.set(mg.id, {
       ...mg,
@@ -281,7 +281,7 @@ export async function getMappedGuests(hotelId = null) {
 
   let guestsList = Array.from(map.values());
   if (hotelId != null) {
-    guestsList = guestsList.filter(g => g.hotelId == null || Number(g.hotelId) === Number(hotelId));
+    guestsList = guestsList.filter(g => g.hotelId != null && Number(g.hotelId) === Number(hotelId));
   }
   return guestsList;
 }
@@ -317,10 +317,18 @@ export async function getMappedInvoices(hotelId = null) {
   return list;
 }
 
-export async function upsertBookingOverlay(orderId, patch) {
+export async function upsertBookingOverlay(orderId, patch, hotelContext = {}) {
   const overlay = await BookingOverlay.findOneAndUpdate(
     { orderId },
-    { $set: { orderId, ...patch } },
+    {
+      $set: {
+        orderId,
+        ...(hotelContext.hotelId != null ? { hotelId: Number(hotelContext.hotelId) } : {}),
+        ...(hotelContext.hotelName ? { hotelName: hotelContext.hotelName } : {}),
+        ...(hotelContext.tenantId ? { tenantId: hotelContext.tenantId } : {}),
+        ...patch
+      }
+    },
     { new: true, upsert: true }
   );
   return overlay.toObject();

@@ -374,6 +374,7 @@ export function attachBookingToInventory(booking, hotels = []) {
     ...booking,
     hotelId: hotel.hotelId,
     hotelName: booking.hotelName || hotel.name,
+    tenantId: hotel ? `HTL-${String(hotel.hotelId).padStart(3, '0')}` : (booking.tenantId || ''),
     roomType: typeName || roomType?.name || booking.roomType,
     optionValueId: roomType?.optionValueId ?? booking.optionValueId ?? null,
     roomNumber: assignedNumber,
@@ -574,12 +575,17 @@ export function deriveGuests(bookings = []) {
   const map = new Map();
 
   bookings.forEach((booking) => {
-    const key = booking.guestId || booking.email || booking.phone || booking.guest;
-    if (!key) return;
+    const rawKey = booking.guestId || booking.email || booking.phone || booking.guest;
+    if (!rawKey) return;
+    const hotelId = booking.hotelId != null ? Number(booking.hotelId) : null;
+    const key = `${hotelId || '0'}_${rawKey}`;
 
     if (!map.has(key)) {
       map.set(key, {
-        id: booking.guestId || `G-${key}`,
+        id: booking.guestId || `G-${rawKey}`,
+        hotelId,
+        hotelName: booking.hotelName || '',
+        tenantId: booking.tenantId || (hotelId ? `HTL-${String(hotelId).padStart(3, '0')}` : ''),
         name: booking.guest || 'Guest',
         email: booking.email || '',
         phone: booking.phone || '',

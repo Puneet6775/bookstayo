@@ -199,6 +199,7 @@ const TaskSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
   hotelName: { type: String, default: "" },
+  tenantId: { type: String, default: "", index: true },
   title: { type: String, required: true },
   priority: { type: String, default: "MED" }, // HIGH, MED, LOW
   due: { type: String, default: "Due today" },
@@ -210,6 +211,7 @@ const MaintenanceTicketSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
   hotelName: { type: String, default: "" },
+  tenantId: { type: String, default: "", index: true },
   room: { type: String, required: true },
   issue: { type: String, required: true },
   priority: { type: String, default: "HIGH" }, // HIGH, MED, LOW
@@ -223,6 +225,8 @@ const MaintenanceTicketSchema = new mongoose.Schema({
 const NotificationSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
+  hotelName: { type: String, default: "" },
+  tenantId: { type: String, default: "", index: true },
   category: { type: String, default: "Bookings" }, // Bookings, Payments, HK, System
   title: { type: String, required: true },
   desc: { type: String, required: true },
@@ -235,6 +239,7 @@ const NotificationSchema = new mongoose.Schema({
 const RateRuleSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
+  tenantId: { type: String, default: "", index: true },
   name: { type: String, required: true },
   roomType: { type: String, default: "All Rooms" },
   adjustment: { type: String, default: "0%" },
@@ -245,6 +250,7 @@ const RateRuleSchema = new mongoose.Schema({
 const CouponSchema = new mongoose.Schema({
   code: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
+  tenantId: { type: String, default: "", index: true },
   discount: { type: String, required: true },
   minNights: { type: Number, default: 2 },
   maxUses: { type: Number, default: 100 },
@@ -257,6 +263,7 @@ const StaffSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
   hotelName: { type: String, default: "" },
+  tenantId: { type: String, default: "", index: true },
   name: { type: String, required: true },
   role: { type: String, required: true },
   department: { type: String, required: true },
@@ -270,6 +277,7 @@ const AuditLogSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
   hotelName: { type: String, default: "" },
+  tenantId: { type: String, default: "", index: true },
   user: { type: String, required: true },
   action: { type: String, required: true },
   target: { type: String, required: true },
@@ -282,6 +290,7 @@ const GuestMessageSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
   hotelName: { type: String, default: "" },
+  tenantId: { type: String, default: "", index: true },
   guest: { type: String, required: true },
   room: { type: String, default: "Room" },
   channel: { type: String, default: "WhatsApp" },
@@ -328,6 +337,9 @@ const AdminSchema = new mongoose.Schema({
 
 const BookingOverlaySchema = new mongoose.Schema({
   orderId: { type: Number, required: true, unique: true },
+  hotelId: { type: Number, index: true },
+  hotelName: { type: String, default: '' },
+  tenantId: { type: String, default: '', index: true },
   roomNumber: { type: String, default: 'Unassigned' },
   status: { type: String },
   assignedStaff: { type: String, default: '' },
@@ -337,6 +349,9 @@ const BookingOverlaySchema = new mongoose.Schema({
 
 const EmailLogSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
+  hotelId: { type: Number, index: true },
+  hotelName: { type: String, default: '' },
+  tenantId: { type: String, default: '', index: true },
   bookingId: { type: String },
   invoiceId: { type: String },
   recipient: { type: String, required: true },
@@ -351,6 +366,8 @@ const EmailLogSchema = new mongoose.Schema({
 const PaymentSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
+  hotelName: { type: String, default: '' },
+  tenantId: { type: String, default: '', index: true },
   razorpayOrderId: { type: String, index: true },
   razorpayPaymentId: { type: String, index: true },
   razorpaySignature: { type: String },

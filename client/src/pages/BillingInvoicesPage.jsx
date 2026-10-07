@@ -338,6 +338,7 @@ export function BillingInvoicesPage({
                   <th className="py-3 px-5">Payment ID</th>
                   <th className="py-3 px-4">Order ID</th>
                   <th className="py-3 px-4">Guest</th>
+                  <th className="py-3 px-4">Property / Tenant</th>
                   <th className="py-3 px-4">Amount</th>
                   <th className="py-3 px-4">Method</th>
                   <th className="py-3 px-4">Status</th>
@@ -350,6 +351,10 @@ export function BillingInvoicesPage({
                     <td className="py-3 px-5 font-bold text-slate-900">{p.razorpayPaymentId || p.id}</td>
                     <td className="py-3 px-4 text-slate-500">{p.razorpayOrderId}</td>
                     <td className="py-3 px-4 font-sans font-bold text-slate-800">{p.guestName}</td>
+                    <td className="py-3 px-4 font-sans">
+                      <div className="font-semibold text-slate-800">{p.hotelName || (p.hotelId ? `Hotel #${p.hotelId}` : 'All Properties')}</div>
+                      <div className="text-[10px] text-lime-700 font-bold font-mono">{p.tenantId || (p.hotelId ? `HTL-${String(p.hotelId).padStart(3, '0')}` : 'GROUP-OWNER')}</div>
+                    </td>
                     <td className="py-3 px-4 font-black text-emerald-600">₹{p.amount?.toLocaleString('en-IN')}</td>
                     <td className="py-3 px-4 font-sans font-medium text-slate-600">{p.method || 'Online'}</td>
                     <td className="py-3 px-4">

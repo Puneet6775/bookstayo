@@ -18,6 +18,7 @@ import {
   Clock
 } from 'lucide-react';
 import { AddTeamMemberModal } from '../components/overlays/AddTeamMemberModal';
+import { ConfirmationModal } from '../components/common/ConfirmationModal';
 
 export function StaffPage({
   staff = [],
@@ -37,6 +38,7 @@ export function StaffPage({
   const [activeDepartment, setActiveDepartment] = useState('ALL');
   const [hotelFilter, setHotelFilter] = useState(() => selectedHotelId || 'ALL');
   const [showAddMemberModal, setShowAddMemberModal] = useState(false);
+  const [memberToToggle, setMemberToToggle] = useState(null);
 
   // Sync hotelFilter with global selectedHotelId
   React.useEffect(() => {
@@ -107,11 +109,13 @@ export function StaffPage({
   const hotelScopedMembers = allStaffMembers.filter(s => {
     if (!isSuperadmin) {
       // Hotel Admin or Employee: MUST only see staff belonging to their assigned hotel!
-      if (currentUser?.hotelId != null) {
-        if (s.isOwner) return false;
-        return String(s.hotelId) === String(currentUser.hotelId);
+      if (s.isOwner) return false;
+      const myHotelId = currentUser?.hotelId != null ? String(currentUser.hotelId) : null;
+      const myTenantId = currentUser?.tenantId || (myHotelId ? `HTL-${myHotelId.padStart(3, '0')}` : null);
+      if (myHotelId != null) {
+        return String(s.hotelId) === myHotelId || (myTenantId && s.tenantId === myTenantId);
       }
-      return true;
+      return false;
     } else {
       // Superadmin: filter if a specific hotel is chosen
       if (effectiveHotelId !== 'ALL') {
@@ -383,10 +387,16 @@ export function StaffPage({
                   </Button>
                 )}
 
-                {isSuperadmin && !isOwner && s.isCrmAdmin && onToggleAdminStatus && (
+                {((isSuperadmin && !isOwner && s.isCrmAdmin) || (!isSuperadmin && isHotelAdmin && !isOwner)) && onToggleAdminStatus && (
                   <button
                     type="button"
-                    onClick={() => onToggleAdminStatus(s, s.status === 'Inactive' ? 'Active' : 'Inactive')}
+                    onClick={() => {
+                      if (s.status !== 'Inactive') {
+                        setMemberToToggle({ member: s, nextStatus: 'Inactive' });
+                      } else {
+                        onToggleAdminStatus(s, 'Active');
+                      }
+                    }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
                       s.status === 'Inactive'
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
@@ -401,6 +411,24 @@ export function StaffPage({
           );
         })}
       </div>
+
+      {/* Confirmation Dialog for Deactivation */}
+      <ConfirmationModal
+        isOpen={Boolean(memberToToggle)}
+        onClose={() => setMemberToToggle(null)}
+        onConfirm={() => {
+          if (memberToToggle && onToggleAdminStatus) {
+            onToggleAdminStatus(memberToToggle.member, memberToToggle.nextStatus);
+          }
+          setMemberToToggle(null);
+        }}
+        title="Deactivate Staff Member?"
+        message={`Are you sure you want to deactivate ${memberToToggle?.member?.name || 'this member'} (${memberToToggle?.member?.email || ''})? They will immediately lose access to the system until reactivated.`}
+        confirmText="Yes, Deactivate"
+        cancelText="Cancel"
+        variant="danger"
+        type="delete"
+      />
 
       <AddTeamMemberModal
         isOpen={showAddMemberModal}

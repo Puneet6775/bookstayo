@@ -94,15 +94,40 @@ export function requirePermission(permission) {
  * Helper to determine tenant/hotel scope for a request.
  * - If Superadmin: can specify hotelId via query param / header, or null for ALL hotels.
  * - If Hotel Admin / Employee: strictly locked to req.admin.hotelId!
+ *   Returns -1 if non-superadmin has no assigned hotel, completely preventing data leakage.
  */
 export function resolveHotelScope(req) {
   if (!req.admin) return null;
   if (isSuperadminRole(req.admin.role)) {
-    const requested = req.query.hotelId || req.headers['x-hotel-id'];
-    if (requested && requested !== 'ALL' && requested !== 'null') {
-      return Number(requested);
+    const raw = req.query.hotelId || req.headers['x-hotel-id'] || req.headers['x-tenant-id'];
+    if (raw && raw !== 'ALL' && raw !== 'null' && raw !== '') {
+      if (typeof raw === 'string' && raw.startsWith('HTL-')) {
+        const parsed = parseInt(raw.replace('HTL-', ''), 10);
+        return isNaN(parsed) ? null : parsed;
+      }
+      const num = Number(raw);
+      return isNaN(num) ? null : num;
     }
-    return null; // Global / all hotels
+    return null; // Global / all hotels for Superadmin
   }
-  return req.admin.hotelId != null ? Number(req.admin.hotelId) : null;
+  // Hotel Admin / Employee: strictly locked to assigned hotel!
+  return req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
 }
+
+/**
+ * Helper to determine tenant ID for a request.
+ * E.g. "HTL-001", "HTL-002", etc.
+ */
+export function resolveTenantId(req) {
+  if (!req.admin) return '';
+  if (isSuperadminRole(req.admin.role)) {
+    const raw = req.query.tenantId || req.headers['x-tenant-id'];
+    if (raw && raw !== 'ALL' && raw !== 'null') {
+      return String(raw);
+    }
+    const scopeHId = resolveHotelScope(req);
+    return scopeHId && scopeHId > 0 ? `HTL-${String(scopeHId).padStart(3, '0')}` : '';
+  }
+  return req.admin.tenantId || (req.admin.hotelId != null ? `HTL-${String(req.admin.hotelId).padStart(3, '0')}` : '');
+}
+

@@ -53,10 +53,20 @@ export function NewBookingModal({
   onStaffCreated = null,
   preselectedRoom = null,
   preselectedGuest = null,
-  initialDates = null
+  initialDates = null,
+  currentUser = null,
+  isSuperadmin = false
 }) {
-  const availableRooms = rooms.filter(r => r.status === 'Available' || r.number === preselectedRoom?.number);
-  const firstRoom = preselectedRoom || availableRooms[0] || rooms[0] || null;
+  const userHotelId = (!isSuperadmin && currentUser?.hotelId) ? Number(currentUser.hotelId) : null;
+  const userHotelName = (!isSuperadmin && currentUser?.hotelName) ? currentUser.hotelName : null;
+
+  // Filter available rooms matching user's hotel if not superadmin
+  const scopedRooms = userHotelId || userHotelName
+    ? rooms.filter(r => (userHotelId && r.hotelId != null) ? Number(r.hotelId) === userHotelId : (userHotelName && r.hotelName ? r.hotelName.toLowerCase() === userHotelName.toLowerCase() : true))
+    : rooms;
+
+  const availableRooms = scopedRooms.filter(r => r.status === 'Available' || r.number === preselectedRoom?.number);
+  const firstRoom = preselectedRoom || availableRooms[0] || scopedRooms[0] || rooms[0] || null;
 
   const defaultCheckIn = initialDates?.checkIn || new Date().toISOString().split('T')[0];
   const defaultCheckOut = initialDates?.checkOut || new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
@@ -68,8 +78,8 @@ export function NewBookingModal({
     phone: '',
     email: '',
     vip: false,
-    hotelId: firstRoom?.hotelId || hotels[0]?.hotelId || hotels[0]?.id || 1,
-    hotelName: firstRoom?.hotelName || hotels[0]?.name || '',
+    hotelId: userHotelId || firstRoom?.hotelId || hotels[0]?.hotelId || hotels[0]?.id || 1,
+    hotelName: userHotelName || firstRoom?.hotelName || hotels[0]?.name || '',
     roomNumber: firstRoom?.number || '',
     roomType: firstRoom?.type || '',
     checkIn: defaultCheckIn,
@@ -127,7 +137,14 @@ export function NewBookingModal({
   // Sync state whenever modal opens or preselectedRoom/initialDates change
   useEffect(() => {
     if (isOpen) {
-      const roomToUse = preselectedRoom || rooms.find(r => r.number === formData.roomNumber) || availableRooms[0] || rooms[0] || null;
+      const userHotelId = (!isSuperadmin && currentUser?.hotelId) ? Number(currentUser.hotelId) : null;
+      const userHotelName = (!isSuperadmin && currentUser?.hotelName) ? currentUser.hotelName : null;
+
+      const effectiveRooms = userHotelId || userHotelName
+        ? rooms.filter(r => (userHotelId && r.hotelId != null) ? Number(r.hotelId) === userHotelId : (userHotelName && r.hotelName ? r.hotelName.toLowerCase() === userHotelName.toLowerCase() : true))
+        : rooms;
+
+      const roomToUse = preselectedRoom || effectiveRooms.find(r => r.number === formData.roomNumber) || effectiveRooms.find(r => r.status === 'Available') || effectiveRooms[0] || rooms[0] || null;
       const inDate = initialDates?.checkIn || formData.checkIn || new Date().toISOString().split('T')[0];
       const outDate = initialDates?.checkOut || formData.checkOut || new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
       const d1 = new Date(inDate);
@@ -135,8 +152,15 @@ export function NewBookingModal({
       const calcNights = Math.max(1, Math.round((d2 - d1) / 86400000) || 1);
       const price = Number(roomToUse?.basePrice || 0);
       const total = price * calcNights;
-      const matchedHotel = hotels.find(h => h.name === (roomToUse?.hotelName || prev?.hotelName)) || hotels[0];
-      const hotelId = roomToUse?.hotelId || matchedHotel?.hotelId || matchedHotel?.id || 1;
+
+      const matchedHotel = hotels.find(h => 
+        (userHotelId && Number(h.hotelId || h.id) === userHotelId) ||
+        (userHotelName && h.name === userHotelName) ||
+        (roomToUse?.hotelName && h.name === roomToUse.hotelName)
+      ) || hotels[0];
+
+      const hotelId = userHotelId || roomToUse?.hotelId || matchedHotel?.hotelId || matchedHotel?.id || 1;
+      const hotelName = userHotelName || roomToUse?.hotelName || matchedHotel?.name || hotels[0]?.name || '';
 
       setFormData(prev => ({
         ...prev,
@@ -148,7 +172,7 @@ export function NewBookingModal({
           guestId: preselectedGuest.id || prev.guestId
         } : {}),
         hotelId,
-        hotelName: roomToUse?.hotelName || prev.hotelName || hotels[0]?.name || '',
+        hotelName,
         roomNumber: roomToUse?.number || prev.roomNumber || '',
         roomType: roomToUse?.type || prev.roomType || '',
         checkIn: inDate,
@@ -162,13 +186,21 @@ export function NewBookingModal({
       setStep(1);
       setCreatedResult(null);
     }
-  }, [isOpen, preselectedRoom, preselectedGuest, initialDates]);
+  }, [isOpen, preselectedRoom, preselectedGuest, initialDates, currentUser, isSuperadmin]);
 
   const hotelOptions = hotels.length
     ? hotels.map(h => h.name)
     : [...new Set(rooms.map(r => r.hotelName).filter(Boolean))];
 
-  const roomsForHotel = rooms.filter(r => !formData.hotelName || r.hotelName === formData.hotelName);
+  const targetHotelId = (!isSuperadmin && currentUser?.hotelId) ? Number(currentUser.hotelId) : (formData.hotelId ? Number(formData.hotelId) : null);
+  const targetHotelName = (!isSuperadmin && currentUser?.hotelName) ? currentUser.hotelName : formData.hotelName;
+
+  const roomsForHotel = rooms.filter(r => {
+    if (targetHotelId && r.hotelId != null) return Number(r.hotelId) === targetHotelId;
+    if (targetHotelName && r.hotelName) return r.hotelName.toLowerCase() === targetHotelName.toLowerCase();
+    return !targetHotelName || r.hotelName === targetHotelName;
+  });
+
   const currentRoomInfo = rooms.find(r => String(r.number) === String(formData.roomNumber)) || preselectedRoom || null;
 
   const handleRoomChange = (roomNo) => {
@@ -189,11 +221,12 @@ export function NewBookingModal({
   };
 
   const handleHotelChange = (hotelName) => {
-    const match = rooms.find(r => r.hotelName === hotelName) || null;
+    if (!isSuperadmin) return; // Non-superadmins cannot switch hotel
+    const matchedHotel = hotels.find(h => h.name === hotelName);
+    const hotelId = matchedHotel?.hotelId || matchedHotel?.id || 1;
+    const match = rooms.find(r => r.hotelName === hotelName || (matchedHotel && Number(r.hotelId) === Number(hotelId))) || null;
     const price = Number(match?.basePrice || 0);
     const total = price * formData.nights;
-    const matchedHotel = hotels.find(h => h.name === hotelName);
-    const hotelId = match?.hotelId || matchedHotel?.hotelId || matchedHotel?.id || 1;
     setFormData(prev => ({
       ...prev,
       hotelId,
@@ -271,8 +304,16 @@ export function NewBookingModal({
     setSubmitting(true);
     try {
       let result = null;
+      const payload = {
+        ...formData,
+        ...((!isSuperadmin && currentUser?.hotelId) ? {
+          hotelId: currentUser.hotelId,
+          hotelName: currentUser.hotelName || formData.hotelName,
+          tenantId: currentUser.tenantId
+        } : {})
+      };
       if (onSubmit) {
-        result = await onSubmit(formData);
+        result = await onSubmit(payload);
       }
       confetti({
         particleCount: 80,
@@ -280,7 +321,7 @@ export function NewBookingModal({
         origin: { y: 0.6 }
       });
       setCreatedResult({
-        ...formData,
+        ...payload,
         ...(result || {})
       });
     } catch (err) {
@@ -681,14 +722,40 @@ export function NewBookingModal({
               {/* Hotel & Room Selection */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <Select
-                    label="Hotel / Property"
-                    required
-                    value={formData.hotelName}
-                    onChange={(val) => handleHotelChange(val)}
-                    options={hotelOptions.map(name => ({ value: name, label: name }))}
-                    searchable={hotelOptions.length > 5}
-                  />
+                  {isSuperadmin ? (
+                    <Select
+                      label="Hotel / Property"
+                      required
+                      value={formData.hotelName}
+                      onChange={(val) => handleHotelChange(val)}
+                      options={hotelOptions.map(name => ({ value: name, label: name }))}
+                      searchable={hotelOptions.length > 5}
+                    />
+                  ) : (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                        Hotel / Property
+                      </label>
+                      <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-xl flex items-center justify-between">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center font-bold text-sm shrink-0">
+                            🏨
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">
+                              {formData.hotelName || currentUser?.hotelName || 'My Hotel'}
+                            </p>
+                            <p className="text-[10px] text-slate-500 font-medium truncate">
+                              Tenant {currentUser?.tenantId || `HTL-${String(currentUser?.hotelId || '001').padStart(3, '0')}`} • Supreme Admin
+                            </p>
+                          </div>
+                        </div>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                          Assigned Hotel
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>

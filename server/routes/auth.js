@@ -10,6 +10,7 @@ const JWT_SECRET = ENV.JWT_SECRET;
 
 // Helper: Sign JWT
 const generateToken = (admin) => {
+  const tenantId = admin.tenantId || (admin.hotelId ? `HTL-${String(admin.hotelId).padStart(3, '0')}` : '');
   return jwt.sign(
     {
       id: admin._id,
@@ -17,6 +18,8 @@ const generateToken = (admin) => {
       name: admin.name,
       role: admin.role,
       hotelId: admin.hotelId ?? null,
+      hotelName: admin.hotelName || '',
+      tenantId: tenantId,
       isOwner: admin.isOwner || admin.role === 'Superadmin'
     },
     JWT_SECRET,

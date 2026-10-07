@@ -6,6 +6,7 @@ import { Tabs } from '../components/common/Tabs';
 import { Select } from '../components/common/Select';
 import { Search, Plus, Eye, Trash2 } from 'lucide-react';
 import { ContactActions } from '../components/common/ContactActions';
+import { ConfirmationModal } from '../components/common/ConfirmationModal';
 
 export function BookingsPage({
   bookings = [],
@@ -19,6 +20,7 @@ export function BookingsPage({
   const [hotelFilter, setHotelFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [bookingToDelete, setBookingToDelete] = useState(null);
 
   const hotelNames = hotels.length
     ? hotels.map(h => h.name).filter(Boolean)
@@ -221,9 +223,9 @@ export function BookingsPage({
                         <Eye className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        onClick={() => onCancelBooking && onCancelBooking(b.id)}
-                        className="p-1.5 hover:bg-rose-100 rounded-lg text-rose-600 transition-colors"
-                        title="Cancel Booking"
+                        onClick={() => setBookingToDelete(b)}
+                        className="p-1.5 hover:bg-rose-100 rounded-lg text-rose-600 transition-colors cursor-pointer"
+                        title="Cancel & Delete Booking"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -235,6 +237,24 @@ export function BookingsPage({
           </table>
         </div>
       </Card>
+
+      {/* Booking Cancellation Confirmation Dialog */}
+      <ConfirmationModal
+        isOpen={Boolean(bookingToDelete)}
+        onClose={() => setBookingToDelete(null)}
+        onConfirm={() => {
+          if (bookingToDelete && onCancelBooking) {
+            onCancelBooking(bookingToDelete.id);
+          }
+          setBookingToDelete(null);
+        }}
+        title="Cancel & Delete Reservation?"
+        message={`Are you sure you want to cancel booking ${bookingToDelete?.id || ''} for guest "${bookingToDelete?.guest || ''}"? This action will cancel the reservation and release Room ${bookingToDelete?.roomNumber || ''} back to available inventory.`}
+        confirmText="Yes, Cancel Booking"
+        cancelText="Keep Booking"
+        variant="danger"
+        type="delete"
+      />
     </div>
   );
 }

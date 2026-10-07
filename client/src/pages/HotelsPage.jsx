@@ -33,7 +33,7 @@ function HotelCard({ hotel, onOpenHotel }) {
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-card hover:border-slate-300 transition-all overflow-hidden flex flex-col group/card">
-      <div className="h-44 bg-slate-100 relative group overflow-hidden select-none">
+      <div className="h-64 sm:h-72 md:h-80 bg-slate-100 relative group overflow-hidden select-none">
         {currentCover ? (
           <img
             key={currentCover}
@@ -88,12 +88,12 @@ function HotelCard({ hotel, onOpenHotel }) {
 
         {/* Gradient backdrop behind thumbnails */}
         {gallery.length > 1 && (
-          <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/80 via-slate-950/40 to-transparent pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent pointer-events-none" />
         )}
 
         {/* Clickable Small Images (Thumbnails) */}
         {gallery.length > 1 && (
-          <div className="absolute bottom-2 left-2 right-2 z-10 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5">
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden py-0.5">
             {gallery.map((src, idx) => {
               const isSelected = activeIdx === idx;
               return (
@@ -105,7 +105,7 @@ function HotelCard({ hotel, onOpenHotel }) {
                     setActiveIdx(idx);
                   }}
                   title={`View photo ${idx + 1}`}
-                  className={`h-8 w-11 shrink-0 rounded-md overflow-hidden transition-all duration-150 cursor-pointer ${
+                  className={`h-9 w-12 shrink-0 rounded-md overflow-hidden transition-all duration-150 cursor-pointer ${
                     isSelected
                       ? 'ring-2 ring-lime-400 border-2 border-white scale-105 shadow-md opacity-100'
                       : 'border border-white/70 opacity-70 hover:opacity-100 hover:scale-105 shadow-xs'

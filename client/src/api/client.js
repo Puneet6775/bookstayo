@@ -29,10 +29,20 @@ export const authStorage = {
 async function fetchJson(endpoint, options = {}) {
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
   const token = authStorage.getToken();
+  const admin = authStorage.getAdmin();
+  const selectedHotelId = authStorage.getSelectedHotelId();
+
+  const hotelIdHeader = admin?.hotelId != null
+    ? String(admin.hotelId)
+    : (selectedHotelId && selectedHotelId !== 'ALL' ? selectedHotelId : null);
+
+  const tenantIdHeader = admin?.tenantId || (hotelIdHeader ? `HTL-${String(hotelIdHeader).padStart(3, '0')}` : null);
 
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+    ...(hotelIdHeader ? { 'x-hotel-id': hotelIdHeader } : {}),
+    ...(tenantIdHeader ? { 'x-tenant-id': tenantIdHeader } : {}),
     ...options.headers,
   };
 

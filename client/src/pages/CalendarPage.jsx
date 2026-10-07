@@ -174,27 +174,34 @@ export function CalendarPage({
       {/* 2. Controls & Filter Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-subtle flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         {/* Hotel Filter */}
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-700 shrink-0">
-            <Building2 className="w-4 h-4 text-lime-600" />
-            <span>Property:</span>
+        {hotels.length > 1 ? (
+          <div className="flex items-center gap-3 w-full md:w-auto">
+            <div className="flex items-center gap-2 text-xs font-bold text-slate-700 shrink-0">
+              <Building2 className="w-4 h-4 text-lime-600" />
+              <span>Property:</span>
+            </div>
+            <Select
+              size="sm"
+              className="flex-1 md:w-72"
+              value={selectedHotelName || 'ALL'}
+              onChange={(val) => onSelectHotelName && onSelectHotelName(val)}
+              options={[
+                { value: 'ALL', label: `All Properties (${rooms.length} Room Types)` },
+                ...hotels.map((h) => ({
+                  value: h.name,
+                  label: h.name,
+                  subtext: h.city ? `City: ${h.city}` : null
+                }))
+              ]}
+              searchable={hotels.length > 4}
+            />
           </div>
-          <Select
-            size="sm"
-            className="flex-1 md:w-72"
-            value={selectedHotelName || 'ALL'}
-            onChange={(val) => onSelectHotelName && onSelectHotelName(val)}
-            options={[
-              { value: 'ALL', label: `All Properties (${rooms.length} Room Types)` },
-              ...hotels.map((h) => ({
-                value: h.name,
-                label: h.name,
-                subtext: h.city ? `City: ${h.city}` : null
-              }))
-            ]}
-            searchable={hotels.length > 4}
-          />
-        </div>
+        ) : (
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-700 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+            <Building2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>Property: <span className="text-slate-900 font-extrabold">{hotels[0]?.name || selectedHotelName || 'My Hotel'}</span></span>
+          </div>
+        )}
 
         {/* Date Navigation */}
         <div className="flex items-center justify-between md:justify-end gap-2 w-full md:w-auto">

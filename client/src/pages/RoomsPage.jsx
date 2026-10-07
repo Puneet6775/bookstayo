@@ -342,28 +342,42 @@ export function RoomsPage({
           {/* Hotel Property Dropdown & Search */}
           <div className="flex flex-wrap items-center gap-3">
             {/* Hotel Selector */}
-            <div className="min-w-[240px]">
-              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Property / Hotel Filter
-              </label>
-              <Select
-                size="sm"
-                value={hotelFilter}
-                onChange={(val) => handleHotelSelect(val)}
-                options={[
-                  { value: 'ALL', label: `All Properties (${hotelList.length} Hotels)` },
-                  ...hotelList.map(h => {
-                    const count = rooms.filter(r => r.hotelName === h.name).length;
-                    return {
-                      value: h.name,
-                      label: h.name,
-                      subtext: count > 0 ? `${count} room types` : null
-                    };
-                  })
-                ]}
-                searchable={hotelList.length > 4}
-              />
-            </div>
+            {hotelList.length > 1 ? (
+              <div className="min-w-[240px]">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Property / Hotel Filter
+                </label>
+                <Select
+                  size="sm"
+                  value={hotelFilter}
+                  onChange={(val) => handleHotelSelect(val)}
+                  options={[
+                    { value: 'ALL', label: `All Properties (${hotelList.length} Hotels)` },
+                    ...hotelList.map(h => {
+                      const count = rooms.filter(r => r.hotelName === h.name).length;
+                      return {
+                        value: h.name,
+                        label: h.name,
+                        subtext: count > 0 ? `${count} room types` : null
+                      };
+                    })
+                  ]}
+                  searchable={hotelList.length > 4}
+                />
+              </div>
+            ) : (
+              <div className="min-w-[200px]">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Assigned Property
+                </label>
+                <div className="h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-2">
+                  <Building2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="text-xs font-bold text-slate-800 truncate">
+                    {hotelList[0]?.name || hotelFilter || 'My Hotel'}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Room Status Filter */}
             <div className="min-w-[150px]">
