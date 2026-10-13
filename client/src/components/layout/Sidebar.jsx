@@ -22,7 +22,8 @@ import {
   Crown,
   ShieldCheck,
   LogOut,
-  X
+  X,
+  FileSpreadsheet
 } from 'lucide-react';
 import { hasPermission } from '../../utils/permissions';
 
@@ -61,6 +62,7 @@ export function Sidebar({
       items: [
         { id: 'guests', label: 'Guests', icon: Users, perm: 'guests.view' },
         { id: 'leads', label: 'Leads & Enquiries', icon: Target, perm: 'leads.view' },
+        { id: 'quotations', label: 'Quotations', icon: FileSpreadsheet, perm: 'quotations.view' },
         { id: 'communications', label: 'Communications', icon: MessageSquare, badge: unreadMsgs, perm: 'communications.view' },
       ]
     },
@@ -78,9 +80,6 @@ export function Sidebar({
       items: [
         ...(isSuperadmin || isHotelAdmin || hasPermission(adminUser, 'users.manage') ? [
           { id: 'staff', label: 'Staff & Roles', icon: UserCheck, perm: 'users.manage' }
-        ] : []),
-        ...(isSuperadmin ? [
-          { id: 'audit-log', label: 'Audit Log', icon: History, perm: '*' }
         ] : []),
         ...(isSuperadmin || hasPermission(adminUser, 'hotel_settings.view') ? [
           { id: 'settings', label: 'Hotel Settings', icon: Settings, perm: 'hotel_settings.view' }

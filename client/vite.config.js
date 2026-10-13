@@ -11,6 +11,12 @@ export default defineConfig({
         target: process.env.VITE_SERVER_PROXY_URL || 'http://localhost:5000',
         changeOrigin: true,
         secure: false
+      },
+      '/socket.io': {
+        target: process.env.VITE_SERVER_PROXY_URL || 'http://localhost:5000',
+        ws: true,
+        changeOrigin: true,
+        secure: false
       }
     }
   }

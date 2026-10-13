@@ -17,6 +17,7 @@ export function NotificationPanel({
     { id: 'All', label: 'All' },
     { id: 'Bookings', label: 'Bookings' },
     { id: 'Payments', label: 'Payments' },
+    { id: 'Leads', label: 'Leads' },
     { id: 'HK', label: 'HK' },
     { id: 'System', label: 'System' }
   ];

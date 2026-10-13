@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, X, User, Calendar, Home, FileText, ArrowRight } from 'lucide-react';
+import { Search, X, User, Calendar, Home, FileText, ArrowRight, FileSpreadsheet } from 'lucide-react';
 import { api } from '../../api/client';
 import { Badge } from '../common/Badge';
 
@@ -9,10 +9,11 @@ export function GlobalSearchOverlay({
   onSelectBooking,
   onSelectRoom,
   onSelectGuest,
-  onSelectInvoice
+  onSelectInvoice,
+  onSelectQuotation
 }) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState({ guests: [], bookings: [], rooms: [], invoices: [] });
+  const [results, setResults] = useState({ guests: [], bookings: [], rooms: [], invoices: [], quotations: [] });
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
@@ -47,11 +48,12 @@ export function GlobalSearchOverlay({
         guests: Array.isArray(data?.guests) ? data.guests : [],
         bookings: Array.isArray(data?.bookings) ? data.bookings : [],
         rooms: Array.isArray(data?.rooms) ? data.rooms : [],
-        invoices: Array.isArray(data?.invoices) ? data.invoices : []
+        invoices: Array.isArray(data?.invoices) ? data.invoices : [],
+        quotations: Array.isArray(data?.quotations) ? data.quotations : []
       });
     } catch (err) {
       console.error('Global search error:', err);
-      setResults({ guests: [], bookings: [], rooms: [], invoices: [] });
+      setResults({ guests: [], bookings: [], rooms: [], invoices: [], quotations: [] });
     } finally {
       setLoading(false);
     }
@@ -67,13 +69,15 @@ export function GlobalSearchOverlay({
   const bookingList = Array.isArray(results?.bookings) ? results.bookings : [];
   const roomList = Array.isArray(results?.rooms) ? results.rooms : [];
   const invoiceList = Array.isArray(results?.invoices) ? results.invoices : [];
+  const quotationList = Array.isArray(results?.quotations) ? results.quotations : [];
 
   // Flatten items for keyboard navigation
   const flatItems = [
     ...guestList.map(item => ({ type: 'guest', item })),
     ...bookingList.map(item => ({ type: 'booking', item })),
     ...roomList.map(item => ({ type: 'room', item })),
-    ...invoiceList.map(item => ({ type: 'invoice', item }))
+    ...invoiceList.map(item => ({ type: 'invoice', item })),
+    ...quotationList.map(item => ({ type: 'quotation', item }))
   ];
 
   const handleKeyDown = (e) => {
@@ -98,6 +102,7 @@ export function GlobalSearchOverlay({
     if (type === 'room' && onSelectRoom) onSelectRoom(item);
     if (type === 'guest' && onSelectGuest) onSelectGuest(item);
     if (type === 'invoice' && onSelectInvoice) onSelectInvoice(item);
+    if (type === 'quotation' && onSelectQuotation) onSelectQuotation(item);
     onClose();
   };
 
@@ -122,7 +127,7 @@ export function GlobalSearchOverlay({
             value={query}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            placeholder="Search reservations, guests, rooms or invoices..."
+            placeholder="Search reservations, guests, quotations, rooms or invoices..."
             className="flex-1 text-slate-800 placeholder-slate-400 text-sm font-medium focus:outline-none bg-transparent"
           />
           {query && (
@@ -293,9 +298,48 @@ export function GlobalSearchOverlay({
             </div>
           )}
 
+          {/* QUOTATIONS */}
+          {quotationList.length > 0 && (
+            <div>
+              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-3 mb-1.5 flex items-center justify-between">
+                <span>Quotations ({quotationList.length} {quotationList.length === 1 ? 'Result' : 'Results'})</span>
+              </div>
+              <div className="space-y-1">
+                {quotationList.map((qt, idx) => {
+                  const itemIndex = guestList.length + bookingList.length + roomList.length + invoiceList.length + idx;
+                  const isSelected = selectedIndex === itemIndex;
+                  return (
+                    <div
+                      key={qt.id || idx}
+                      onClick={() => handleSelectItem({ type: 'quotation', item: qt })}
+                      className={`flex items-center justify-between p-3 rounded-2xl cursor-pointer transition-colors ${
+                        isSelected ? 'bg-lime-50/90 border border-lime-200/80' : 'hover:bg-slate-50 border border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-xl bg-lime-500/10 text-lime-700 flex items-center justify-center shrink-0">
+                          <FileSpreadsheet className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <div className="font-bold text-sm text-slate-800 leading-tight">
+                            <span className="text-lime-700">{qt.id}</span> • {qt.clientName}
+                          </div>
+                          <div className="text-xs text-slate-400 mt-0.5">
+                            {qt.hotelName} • ₹{Number(qt.total || 0).toLocaleString('en-IN')}
+                          </div>
+                        </div>
+                      </div>
+                      <Badge variant={qt.status === 'Accepted' || qt.status === 'Converted' ? 'Confirmed' : qt.status}>{qt.status}</Badge>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {flatItems.length === 0 && (
             <div className="p-8 text-center text-slate-400 text-xs">
-              No matching guests, reservations, rooms, or invoices found for "{query}".
+              No matching guests, reservations, quotations, rooms, or invoices found for "{query}".
             </div>
           )}
         </div>

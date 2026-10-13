@@ -289,7 +289,7 @@ export function UserProfileModal({ isOpen, onClose, adminUser, onProfileUpdated 
                 ) : adminUser?.role === 'Admin' ? (
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-400/20 text-emerald-300 border border-emerald-400/40 flex items-center gap-1 shadow-2xs">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    🛡️ Supreme Hotel Admin
+                    🛡️ Hotel Admin
                   </span>
                 ) : (
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-400/20 text-blue-300 border border-blue-400/40 flex items-center gap-1 shadow-2xs">

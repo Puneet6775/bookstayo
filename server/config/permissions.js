@@ -34,6 +34,13 @@ export const ALL_PERMISSIONS = [
   { id: 'invoices.edit', label: 'Edit Invoices', category: 'Billing & Invoices', desc: 'Edit line items, taxes, discounts, notes' },
   { id: 'invoices.pay', label: 'Collect Payments', category: 'Billing & Invoices', desc: 'Collect cash/card/UPI or Razorpay payments' },
 
+  // Quotations & Proposals
+  { id: 'quotations.view', label: 'View Quotations', category: 'Quotations & Proposals', desc: 'Browse hotel quotations & price proposals' },
+  { id: 'quotations.create', label: 'Create Quotations', category: 'Quotations & Proposals', desc: 'Create new quotations with customizable pricing & rooms' },
+  { id: 'quotations.edit', label: 'Edit Quotations', category: 'Quotations & Proposals', desc: 'Customize room rates, taxes, discounts, terms & line items' },
+  { id: 'quotations.share', label: 'Share Quotations', category: 'Quotations & Proposals', desc: 'Share quotation via WhatsApp, Public Link, Email & PDF' },
+  { id: 'quotations.delete', label: 'Delete Quotations', category: 'Quotations & Proposals', desc: 'Delete or archive quotations' },
+
   // Rates & Offers
   { id: 'rates.view', label: 'View Rates & Rules', category: 'Rates & Pricing', desc: 'Inspect dynamic pricing and coupons' },
   { id: 'rates.edit', label: 'Manage Rates & Rules', category: 'Rates & Pricing', desc: 'Add pricing adjustments and coupons' },
@@ -53,6 +60,7 @@ export const ROLE_PRESETS = {
   FrontDesk: [
     'dashboard.view', 'bookings.view', 'bookings.create', 'bookings.edit',
     'rooms.view', 'guests.view', 'guests.create', 'guests.edit',
+    'quotations.view', 'quotations.create', 'quotations.edit', 'quotations.share',
     'billing.view', 'invoices.create', 'invoices.edit', 'invoices.pay',
     'communications.view', 'communications.send'
   ],
@@ -62,14 +70,16 @@ export const ROLE_PRESETS = {
   ],
   Billing: [
     'dashboard.view', 'bookings.view', 'billing.view', 'invoices.create',
-    'invoices.edit', 'invoices.pay', 'reports.view'
+    'invoices.edit', 'invoices.pay', 'reports.view',
+    'quotations.view', 'quotations.create', 'quotations.edit', 'quotations.share'
   ],
   Sales: [
     'dashboard.view', 'guests.view', 'guests.create', 'guests.edit',
-    'leads.view', 'leads.create', 'leads.edit', 'communications.view', 'communications.send'
+    'leads.view', 'leads.create', 'leads.edit', 'communications.view', 'communications.send',
+    'quotations.view', 'quotations.create', 'quotations.edit', 'quotations.share', 'quotations.delete'
   ],
   Staff: [
-    'dashboard.view', 'bookings.view', 'rooms.view', 'guests.view'
+    'dashboard.view', 'bookings.view', 'rooms.view', 'guests.view', 'quotations.view'
   ]
 };
 
@@ -87,8 +97,8 @@ export function hasPermission(user, requiredPermission) {
   const [scope] = requiredPermission.split('.');
   if (scope && permissions.includes(`${scope}.*`)) return true;
 
-  // Hotel admin default permissions fallback
-  if (role === 'admin') {
+  // Hotel admin default permissions fallback (when no custom permissions array assigned)
+  if (role === 'admin' && (!user.permissions || user.permissions.length === 0)) {
     return true;
   }
 

@@ -1,14 +1,25 @@
 import './config/env.js';
 import express from 'express';
 import cors from 'cors';
+import { createServer } from 'node:http';
+import { Server as SocketIOServer } from 'socket.io';
 import { ENV } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { ensureSuperadmin } from './utils/ensureSuperadmin.js';
 import apiRouter from './routes/api.js';
 import authRouter from './routes/auth.js';
+import { dispatchDueLeadFollowUps } from './services/leadFollowUpNotifications.js';
+import { authenticateSocket, joinLeadFollowUpRoom } from './services/leadFollowUpSocket.js';
 
 const app = express();
+const server = createServer(app);
 const PORT = ENV.PORT;
+export const io = new SocketIOServer(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  }
+});
 
 app.use(cors({
   origin: (origin, callback) => {
@@ -73,15 +84,34 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Internal Server Error", message: err.message });
 });
 
+io.use(async (socket, next) => {
+  const admin = await authenticateSocket(socket);
+  if (!admin) return next(new Error('Authentication required'));
+  socket.data.admin = admin;
+  next();
+});
+
+io.on('connection', (socket) => {
+  const hotelId = socket.data.admin?.hotelId ?? null;
+  joinLeadFollowUpRoom(socket, hotelId);
+  socket.on('lead:follow-up-room-join', (payload) => {
+    if (payload?.hotelId != null) joinLeadFollowUpRoom(socket, payload.hotelId);
+  });
+});
+
 // Start Server after connecting to MongoDB Atlas
 const startServer = async () => {
   await connectDB();
   await ensureSuperadmin();
-  app.listen(PORT, () => {
+  dispatchDueLeadFollowUps(io).catch((error) => console.error('Lead follow-up scheduler error:', error.message));
+  setInterval(() => {
+    dispatchDueLeadFollowUps(io).catch((error) => console.error('Lead follow-up scheduler error:', error.message));
+  }, 5000);
+  server.listen(PORT, () => {
     console.log(`🚀 StayFlow Hotel CRM Server running on http://localhost:${PORT}`);
     console.log(`📡 MongoDB Atlas REST API mounted at http://localhost:${PORT}/api`);
   });
 };
 
 startServer();
-
+// Active server instance reloaded

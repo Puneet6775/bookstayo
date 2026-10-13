@@ -1,3 +1,4 @@
+import React, { useState } from 'react';
 import { Search, MapPin, BedDouble, IndianRupee, ChevronLeft, ChevronRight, Image as ImageIcon, CalendarPlus } from 'lucide-react';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';

@@ -102,6 +102,22 @@ export function Select({
     return options.find((opt) => String(opt.value) === String(value)) || null;
   }, [options, value]);
 
+  // State for dynamic dropdown positioning (open upwards if near bottom of screen/modal)
+  const [dropdownPosition, setDropdownPosition] = useState('bottom');
+
+  useEffect(() => {
+    if (isOpen && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      if (spaceBelow < 260 && spaceAbove > 260) {
+        setDropdownPosition('top');
+      } else {
+        setDropdownPosition('bottom');
+      }
+    }
+  }, [isOpen]);
+
   // Click outside to close
   useEffect(() => {
     const handleOutsideClick = (e) => {
@@ -187,11 +203,20 @@ export function Select({
 
   const selectValue = (val) => {
     if (onChange) {
-      // Fire simulated event for standard form compatibility (e.target.value)
+      // Fire simulated event for dual compatibility with both onChange(val) and onChange(e => e.target.value)
+      let dualVal = val;
+      if (typeof val === 'string') {
+        dualVal = new String(val);
+        dualVal.target = { name: name || id || '', value: val };
+      } else if (typeof val === 'number') {
+        dualVal = new Number(val);
+        dualVal.target = { name: name || id || '', value: val };
+      }
       const syntheticEvent = {
-        target: { name: name || id || '', value: val }
+        target: { name: name || id || '', value: val },
+        currentTarget: { name: name || id || '', value: val }
       };
-      onChange(val, syntheticEvent);
+      onChange(dualVal, syntheticEvent);
     }
     setIsOpen(false);
   };
@@ -209,7 +234,7 @@ export function Select({
   };
 
   return (
-    <div className={`relative w-full text-left ${className}`} ref={containerRef}>
+    <div className={`relative w-full text-left ${isOpen ? 'z-50' : 'z-auto'} ${className}`} ref={containerRef}>
       {label && (
         <label
           htmlFor={id}
@@ -261,6 +286,12 @@ export function Select({
                 </span>
               )}
             </div>
+          ) : (value !== undefined && value !== null && value !== '') ? (
+            <div className="min-w-0 flex-1 truncate flex items-center gap-2">
+              <span className="font-semibold text-slate-900 truncate">
+                {String(value)}
+              </span>
+            </div>
           ) : (
             <span className="text-slate-400 font-medium truncate">
               {placeholder}
@@ -278,7 +309,9 @@ export function Select({
       {/* Floating Options Dropdown Menu */}
       {isOpen && (
         <div
-          className={`absolute left-0 right-0 z-50 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${menuClassName}`}
+          className={`absolute left-0 right-0 z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+            dropdownPosition === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          } ${menuClassName}`}
           role="listbox"
         >
           {/* Optional Search Bar */}

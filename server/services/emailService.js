@@ -5,46 +5,79 @@ let cachedTransporter = null;
 let etherealAccount = null;
 
 /**
- * Creates or retrieves the nodemailer transporter.
- * If SMTP credentials exist in process.env, uses real SMTP.
- * Otherwise, creates an Ethereal test account with auto-preview URLs.
+ * Resolves SMTP configuration from explicit parameters or process.env (supporting Gmail & App Passwords)
  */
-async function getTransporter() {
-  if (cachedTransporter) {
-    return cachedTransporter;
-  }
+export function resolveSmtpConfig(customConfig = null) {
+  const service = (customConfig?.service || process.env.SMTP_SERVICE || '').toLowerCase().trim();
+  const rawHost = customConfig?.host || process.env.SMTP_HOST || '';
+  const user = (customConfig?.user || process.env.SMTP_USER || process.env.GMAIL_USER || '').trim();
+  const rawPass = customConfig?.pass || process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || process.env.GMAIL_PASS || '';
+  // Strip whitespace from 16-character Google App Passwords (e.g. "abcd efgh ijkl mnop" -> "abcdefghijklmnop")
+  const pass = String(rawPass || '').replace(/\s+/g, '').trim();
 
-  const {
-    SMTP_HOST,
-    SMTP_PORT,
-    SMTP_USER,
-    SMTP_PASS,
-    SMTP_SECURE
-  } = process.env;
+  const isGmail = service === 'gmail' || rawHost.includes('gmail') || user.toLowerCase().endsWith('@gmail.com');
+  const host = rawHost || (isGmail ? 'smtp.gmail.com' : 'smtp.ethereal.email');
+  const port = Number(customConfig?.port || process.env.SMTP_PORT) || (isGmail ? 465 : 587);
+  const secure = customConfig?.secure != null
+    ? Boolean(customConfig.secure)
+    : (process.env.SMTP_SECURE === 'true' || port === 465);
 
-  // 1. If user supplied real SMTP credentials in .env
-  if (SMTP_HOST && SMTP_USER && SMTP_PASS) {
-    cachedTransporter = nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: Number(SMTP_PORT) || 587,
-      secure: SMTP_SECURE === 'true' || Number(SMTP_PORT) === 465,
+  const from = customConfig?.from || process.env.SMTP_FROM || (user ? `"StayFlow Reservations" <${user}>` : '"StayFlow Hotel CRM" <reservations@bookstayo.com>');
+
+  return {
+    service: isGmail ? 'gmail' : (service || undefined),
+    host,
+    port,
+    secure,
+    user,
+    pass,
+    from,
+    isGmail,
+    hasAuth: Boolean(user && pass)
+  };
+}
+
+/**
+ * Creates a transporter instance based on resolved configuration.
+ */
+export async function createTransporterInstance(config) {
+  if (config.hasAuth) {
+    if (config.isGmail) {
+      // Use Nodemailer's built-in Gmail service preset for robust App Password handling
+      const transport = nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+          user: config.user,
+          pass: config.pass
+        }
+      });
+      return { transport, type: 'gmail', from: config.from };
+    }
+
+    // Custom SMTP server (e.g. SendGrid, Amazon SES, Outlook, private mail server)
+    const transport = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
       auth: {
-        user: SMTP_USER,
-        pass: SMTP_PASS
+        user: config.user,
+        pass: config.pass
+      },
+      tls: {
+        rejectUnauthorized: false
       }
     });
-    console.log(`[EmailService] Configured custom SMTP transporter (${SMTP_HOST}:${SMTP_PORT || 587})`);
-    return cachedTransporter;
+    return { transport, type: 'custom_smtp', from: config.from };
   }
 
-  // 2. Fallback to Ethereal test account (for seamless testing without credentials)
+  // Fallback to test account (Ethereal) if no real credentials provided
   try {
     if (!etherealAccount) {
       etherealAccount = await nodemailer.createTestAccount();
       console.log(`[EmailService] Generated test Ethereal account: ${etherealAccount.user}`);
     }
 
-    cachedTransporter = nodemailer.createTransport({
+    const transport = nodemailer.createTransport({
       host: 'smtp.ethereal.email',
       port: 587,
       secure: false,
@@ -53,15 +86,122 @@ async function getTransporter() {
         pass: etherealAccount.pass
       }
     });
-
-    return cachedTransporter;
+    return { transport, type: 'ethereal', from: config.from };
   } catch (err) {
-    console.warn('[EmailService] Failed to create Ethereal account. Using simulated transporter fallback:', err.message);
-    // Simulated JSON fallback transporter if network is blocked
-    cachedTransporter = nodemailer.createTransport({
-      jsonTransport: true
-    });
+    console.warn('[EmailService] Failed to reach Ethereal. Using JSON mock transporter:', err.message);
+    return {
+      transport: nodemailer.createTransport({ jsonTransport: true }),
+      type: 'mock',
+      from: config.from
+    };
+  }
+}
+
+/**
+ * Creates or retrieves the default nodemailer transporter.
+ */
+export async function getTransporter(customConfig = null) {
+  if (customConfig && (customConfig.user || customConfig.pass || customConfig.host)) {
+    const resolved = resolveSmtpConfig(customConfig);
+    const { transport } = await createTransporterInstance(resolved);
+    return transport;
+  }
+
+  if (cachedTransporter) {
     return cachedTransporter;
+  }
+
+  const resolved = resolveSmtpConfig();
+  const { transport, type } = await createTransporterInstance(resolved);
+  cachedTransporter = transport;
+  console.log(`[EmailService] Initialized default email transporter (${type}${resolved.user ? `: ${resolved.user}` : ''})`);
+  return cachedTransporter;
+}
+
+/**
+ * Verifies SMTP connection and authentication status
+ */
+export async function verifySmtpConnection(customConfig = null) {
+  const config = resolveSmtpConfig(customConfig);
+  if (!config.hasAuth) {
+    return {
+      success: false,
+      configured: false,
+      error: 'SMTP user and password / App Password are required to verify connection.'
+    };
+  }
+
+  try {
+    const { transport, type } = await createTransporterInstance(config);
+    await transport.verify();
+    return {
+      success: true,
+      configured: true,
+      type: config.isGmail ? 'Gmail (App Password)' : 'Custom SMTP',
+      user: config.user,
+      host: config.host,
+      port: config.port
+    };
+  } catch (err) {
+    let hint = '';
+    if (config.isGmail && (err.message.includes('Username and Password not accepted') || err.message.includes('BadCredentials') || err.message.includes('Invalid login'))) {
+      hint = 'For Gmail, make sure you generated a 16-character App Password at https://myaccount.google.com/apppasswords with 2-Step Verification turned ON. Do NOT use your regular Google account password.';
+    }
+    return {
+      success: false,
+      configured: true,
+      error: err.message,
+      hint: hint || undefined
+    };
+  }
+}
+
+/**
+ * Sends a generic transactional email with optional attachments
+ */
+export async function sendGenericEmail({ to, subject, html, text, from, attachments = [], customConfig = null }) {
+  const recipient = (to || '').trim();
+  if (!recipient || !recipient.includes('@')) {
+    return { success: false, to: recipient, error: 'Invalid recipient email address.' };
+  }
+
+  const config = resolveSmtpConfig(customConfig);
+  const { transport, from: defaultFrom } = await createTransporterInstance(config);
+  const fromAddress = from || config.from || defaultFrom;
+
+  try {
+    const info = await transport.sendMail({
+      from: fromAddress,
+      to: recipient,
+      subject,
+      text: text || '',
+      html: html || '',
+      attachments
+    });
+
+    let previewUrl = null;
+    try {
+      previewUrl = nodemailer.getTestMessageUrl(info) || null;
+    } catch (_) {}
+
+    return {
+      success: true,
+      to: recipient,
+      messageId: info.messageId,
+      previewUrl,
+      subject
+    };
+  } catch (err) {
+    console.error(`[EmailService] Failed to send email to ${recipient}:`, err.message);
+    let errorMsg = err.message;
+    if (config.isGmail && (errorMsg.includes('Username and Password not accepted') || errorMsg.includes('Invalid login'))) {
+      errorMsg += ' (Hint: Gmail requires a 16-character App Password from myaccount.google.com/apppasswords)';
+    }
+    return {
+      success: false,
+      to: recipient,
+      error: errorMsg
+    };
   }
 }
 
@@ -379,7 +519,7 @@ Powered by BookStayo
  * @param {string} [params.customEmail] - Optional override email recipient
  * @returns {Promise<{ success: boolean, to: string, messageId?: string, previewUrl?: string, error?: string }>}
  */
-export async function sendBookingConfirmationEmail({ booking, invoice, customEmail }) {
+export async function sendBookingConfirmationEmail({ booking, invoice, customEmail, customConfig = null }) {
   const recipient = (customEmail || booking.email || invoice?.guestEmail || '').trim();
 
   if (!recipient || !recipient.includes('@')) {
@@ -395,12 +535,13 @@ export async function sendBookingConfirmationEmail({ booking, invoice, customEma
   const subject = `Booking Confirmed #${booking.id} - ${hotelName} (Tax Invoice #${invoice?.id || 'Folio'})`;
   const html = buildBookingEmailHtml({ booking, invoice });
   const text = buildBookingEmailPlainText({ booking, invoice });
-  const fromAddress = process.env.SMTP_FROM || `"StayFlow Reservations" <reservations@bookstayo.com>`;
 
   try {
-    const transporter = await getTransporter();
+    const config = resolveSmtpConfig(customConfig);
+    const { transport, from: defaultFrom } = await createTransporterInstance(config);
+    const fromAddress = customConfig?.from || process.env.SMTP_FROM || defaultFrom;
 
-    const info = await transporter.sendMail({
+    const info = await transport.sendMail({
       from: fromAddress,
       to: recipient,
       subject,
@@ -435,3 +576,216 @@ export async function sendBookingConfirmationEmail({ booking, invoice, customEma
     };
   }
 }
+
+/**
+ * Builds responsive HTML template for Quotation Proposal
+ */
+export function buildQuotationEmailHtml({ quotation, publicUrl = '' }) {
+  const hotelName = quotation.hotelName || 'Grand Hotel & Suites';
+  const clientName = quotation.clientName || 'Valued Guest';
+  const currency = quotation.currency || '₹';
+  const items = quotation.items || [];
+
+  const itemsRows = items.map((it, idx) => `
+    <tr>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #1e293b;">${idx + 1}. ${it.desc || 'Service Item'}</td>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-size: 12px; color: #64748b; text-align: center;">${it.sac || '996311'}</td>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #1e293b; text-align: center;">${it.qty || 1}</td>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #1e293b; text-align: right;">${currency}${Number(it.rate || 0).toLocaleString('en-IN')}</td>
+      <td style="padding: 10px 12px; border-bottom: 1px solid #f1f5f9; font-size: 13px; font-weight: 700; color: #0f172a; text-align: right;">${currency}${Number(it.amount || 0).toLocaleString('en-IN')}</td>
+    </tr>
+  `).join('');
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quotation #${quotation.id} - ${hotelName}</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #1e293b; }
+    .card { max-width: 650px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+    .header { background: linear-gradient(135deg, #1e293b, #0f172a); color: #ffffff; padding: 32px 28px; }
+    .badge { display: inline-block; background: #84cc16; color: #1e293b; font-size: 11px; font-weight: 800; text-transform: uppercase; padding: 4px 10px; border-radius: 20px; letter-spacing: 0.5px; }
+    .content { padding: 28px; }
+    .grid { display: table; width: 100%; margin-bottom: 24px; }
+    .col { display: table-cell; width: 50%; vertical-align: top; }
+    .table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+    .table th { background: #f8fafc; padding: 10px 12px; font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700; text-align: left; border-bottom: 2px solid #e2e8f0; }
+    .btn { display: inline-block; background: #65a30d; color: #ffffff !important; padding: 14px 28px; text-decoration: none; border-radius: 10px; font-weight: 700; font-size: 14px; text-align: center; }
+    .box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-top: 20px; font-size: 13px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <span class="badge">Official Hotel Proposal</span>
+      <h1 style="margin: 12px 0 4px; font-size: 24px; font-weight: 800;">${hotelName}</h1>
+      <p style="margin: 0; font-size: 14px; opacity: 0.85;">Quotation Ref: <strong>#${quotation.id}</strong> • Date: ${quotation.date || new Date().toISOString().split('T')[0]}</p>
+    </div>
+
+    <div class="content">
+      <p style="font-size: 15px; margin-top: 0;">Dear <strong>${clientName}</strong>,</p>
+      <p style="font-size: 13.5px; color: #475569; line-height: 1.6;">
+        Thank you for choosing ${hotelName}. We are delighted to share our exclusive accommodation proposal for your upcoming stay.
+      </p>
+
+      <div class="grid">
+        <div class="col" style="padding-right: 12px;">
+          <h4 style="margin: 0 0 6px; font-size: 12px; text-transform: uppercase; color: #64748b;">Stay Details</h4>
+          <p style="margin: 0; font-size: 13px; line-height: 1.5;">
+            <strong>Check-in:</strong> ${quotation.checkIn || 'TBD'}<br>
+            <strong>Check-out:</strong> ${quotation.checkOut || 'TBD'}<br>
+            <strong>Duration:</strong> ${quotation.nights || 1} Night(s)<br>
+            <strong>Room Type:</strong> ${quotation.roomType || 'Deluxe Room'} (${quotation.roomsCount || 1} Room(s))<br>
+            <strong>Meal Plan:</strong> ${quotation.mealPlan || 'EP'}
+          </p>
+        </div>
+        <div class="col" style="padding-left: 12px;">
+          <h4 style="margin: 0 0 6px; font-size: 12px; text-transform: uppercase; color: #64748b;">Client & Validity</h4>
+          <p style="margin: 0; font-size: 13px; line-height: 1.5;">
+            <strong>Guest:</strong> ${clientName}<br>
+            ${quotation.clientCompany ? `<strong>Company:</strong> ${quotation.clientCompany}<br>` : ''}
+            <strong>Valid Until:</strong> <span style="color: #b91c1c; font-weight: 700;">${quotation.validUntil || '7 Days from Issue'}</span><br>
+            <strong>Status:</strong> ${quotation.status || 'Active'}
+          </p>
+        </div>
+      </div>
+
+      <h4 style="margin: 20px 0 8px; font-size: 13px; text-transform: uppercase; color: #475569;">Price Breakdown</h4>
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Description</th>
+            <th style="text-align: center;">SAC</th>
+            <th style="text-align: center;">Qty</th>
+            <th style="text-align: right;">Rate</th>
+            <th style="text-align: right;">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${itemsRows}
+        </tbody>
+      </table>
+
+      <!-- Totals -->
+      <div style="margin-top: 16px; margin-left: auto; width: 280px; font-size: 13px;">
+        <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #64748b;">
+          <span>Subtotal:</span>
+          <span>${currency}${Number(quotation.subtotal || 0).toLocaleString('en-IN')}</span>
+        </div>
+        ${quotation.discount ? `
+        <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #16a34a;">
+          <span>Special Discount:</span>
+          <span>-${currency}${Number(quotation.discount).toLocaleString('en-IN')}</span>
+        </div>` : ''}
+        <div style="display: flex; justify-content: space-between; padding: 4px 0; color: #64748b;">
+          <span>GST (${quotation.taxRate || 12}%):</span>
+          <span>${currency}${Number(quotation.tax || 0).toLocaleString('en-IN')}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; padding: 8px 0; border-top: 2px solid #0f172a; font-size: 16px; font-weight: 800; color: #0f172a;">
+          <span>Grand Total:</span>
+          <span>${currency}${Number(quotation.total || 0).toLocaleString('en-IN')}</span>
+        </div>
+        ${quotation.advanceRequired ? `
+        <div style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; color: #ea580c; font-weight: 700;">
+          <span>Advance to Guarantee:</span>
+          <span>${currency}${Number(quotation.advanceRequired).toLocaleString('en-IN')}</span>
+        </div>` : ''}
+      </div>
+
+      ${publicUrl ? `
+      <div style="text-align: center; margin: 32px 0 16px;">
+        <a href="${publicUrl}" target="_blank" class="btn">View & Accept Quotation Online →</a>
+      </div>
+      ` : ''}
+
+      ${quotation.inclusions ? `
+      <div class="box">
+        <strong style="color: #0f172a;">Complimentary Inclusions:</strong><br>
+        <div style="white-space: pre-line; color: #334155; margin-top: 4px;">${quotation.inclusions}</div>
+      </div>` : ''}
+
+      ${quotation.terms ? `
+      <div class="box" style="margin-top: 12px;">
+        <strong style="color: #0f172a;">Terms & Policies:</strong><br>
+        <div style="white-space: pre-line; color: #475569; margin-top: 4px; font-size: 12px;">${quotation.terms}</div>
+      </div>` : ''}
+
+      ${quotation.bankDetails?.accountNumber ? `
+      <div class="box" style="margin-top: 12px; background: #f0fdf4; border-color: #bbf7d0;">
+        <strong style="color: #166534;">Direct Payment / Bank Transfer:</strong><br>
+        <span style="font-size: 12px; color: #14532d;">
+          Bank: ${quotation.bankDetails.bankName || 'HDFC Bank'} • Account: ${quotation.bankDetails.accountNumber} • IFSC: ${quotation.bankDetails.ifsc || 'HDFC0001234'}<br>
+          Account Name: ${quotation.bankDetails.accountName || hotelName} • UPI ID: ${quotation.bankDetails.upiId || 'hotel@bank'}
+        </span>
+      </div>` : ''}
+
+      <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; text-align: center;">
+        <p style="margin: 0;">This is an official computer-generated quotation issued by <strong>${hotelName}</strong>.</p>
+        <p style="margin: 4px 0 0;">Questions? Contact our reservations team at ${quotation.hotelContact?.phone || '+91 98765 43210'} or ${quotation.hotelContact?.email || 'reservations@bookstayo.com'}</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * Sends quotation proposal email to guest / client
+ */
+export async function sendQuotationEmail({ quotation, customEmail, publicUrl, customConfig = null }) {
+  const recipient = (customEmail || quotation.clientEmail || '').trim();
+
+  if (!recipient || !recipient.includes('@')) {
+    return {
+      success: false,
+      to: recipient,
+      error: 'No valid recipient email address provided.'
+    };
+  }
+
+  const hotelName = quotation.hotelName || 'StayFlow Hotel';
+  const subject = `Hotel Accommodation Proposal #${quotation.id} - ${hotelName}`;
+  const html = buildQuotationEmailHtml({ quotation, publicUrl });
+  const text = `Dear ${quotation.clientName || 'Guest'},\n\nThank you for choosing ${hotelName}. Here is your accommodation quotation #${quotation.id}.\nTotal Amount: ${quotation.currency || '₹'}${quotation.total}\nValid Until: ${quotation.validUntil || '7 days'}\n\nView online: ${publicUrl || 'Contact Hotel'}\n\nBest regards,\n${hotelName}`;
+
+  try {
+    const config = resolveSmtpConfig(customConfig);
+    const { transport, from: defaultFrom } = await createTransporterInstance(config);
+    const fromAddress = customConfig?.from || process.env.SMTP_FROM || defaultFrom;
+
+    const info = await transport.sendMail({
+      from: fromAddress,
+      to: recipient,
+      subject,
+      text,
+      html
+    });
+
+    let previewUrl = null;
+    try {
+      previewUrl = nodemailer.getTestMessageUrl(info) || null;
+    } catch (_) {}
+
+    return {
+      success: true,
+      to: recipient,
+      messageId: info.messageId,
+      previewUrl,
+      subject
+    };
+  } catch (err) {
+    console.error(`[EmailService] Failed to send quotation email to ${recipient}:`, err.message);
+    let errorMsg = err.message;
+    if (err.message.includes('Username and Password not accepted') || err.message.includes('Invalid login')) {
+      errorMsg += ' (Hint: Gmail requires a 16-character App Password generated at myaccount.google.com/apppasswords)';
+    }
+    return {
+      success: false,
+      to: recipient,
+      error: errorMsg
+    };
+  }
+}
+

@@ -187,3 +187,21 @@
     print-color-adjust: exact !important;
   }
 }
+
+/* Custom Select & Dropdown Utilities */
+select {
+  cursor: pointer;
+}
+
+select option {
+  color: #0f172a;
+  background-color: #ffffff;
+  padding: 8px 12px;
+}
+
+/* Fix option group styling in Chromium / Windows */
+select optgroup {
+  font-weight: 700;
+  color: #64748b;
+  background-color: #f8fafc;
+}

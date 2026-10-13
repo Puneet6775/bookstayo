@@ -76,7 +76,7 @@ export function MaintenancePage({
             size="sm"
             onClick={() => setAddTechOpen(true)}
           >
-            + Add Technician
+            Add Technician
           </Button>
           <Button
             variant="primary"

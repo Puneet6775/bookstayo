@@ -15,8 +15,8 @@ export function hasPermission(adminUser, permission) {
   const [scope] = permission.split('.');
   if (scope && permissions.includes(`${scope}.*`)) return true;
 
-  // Hotel admin default fallback
-  if (role === 'admin') return true;
+  // Hotel admin default fallback when no custom permissions array assigned
+  if (role === 'admin' && (!adminUser.permissions || adminUser.permissions.length === 0)) return true;
 
   return false;
 }

@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import jwt from 'jsonwebtoken';
 import { ENV } from '../config/env.js';
 import { Admin } from '../models/index.js';
@@ -47,7 +48,13 @@ export async function requireAuth(req, res, next) {
 
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, ENV.JWT_SECRET);
-    const admin = await Admin.findById(decoded.id);
+    let admin = null;
+    if (decoded?.id && mongoose.Types.ObjectId.isValid(decoded.id)) {
+      admin = await Admin.findById(decoded.id);
+    }
+    if (!admin && decoded?.email) {
+      admin = await Admin.findOne({ email: decoded.email.toLowerCase() });
+    }
     if (!admin) {
       return res.status(401).json({ error: 'Session expired or invalid user' });
     }

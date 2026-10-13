@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { io } from 'socket.io-client';
 import { api, authStorage } from './api/client';
 import { AuthPage } from './pages/AuthPage';
 
@@ -27,6 +28,7 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { HotelsPage } from './pages/HotelsPage';
+import { QuotationsPage } from './pages/QuotationsPage';
 
 // Overlays & Drawers
 import { GlobalSearchOverlay } from './components/overlays/GlobalSearchOverlay';
@@ -42,7 +44,11 @@ import { NewAdminModal } from './components/overlays/NewAdminModal';
 import { InvoiceEditorModal } from './components/overlays/InvoiceEditorModal';
 import { UserPermissionsModal } from './components/overlays/UserPermissionsModal';
 import { NewTaskModal } from './components/overlays/NewTaskModal';
+import { QuotationEditorModal } from './components/overlays/QuotationEditorModal';
+import { QuotationShareModal } from './components/overlays/QuotationShareModal';
+import { PublicQuotationView } from './components/overlays/PublicQuotationView';
 import { hasPermission } from './utils/permissions';
+import { playNotificationSound } from './utils/notificationSound';
 import { TablePageSkeleton, RoomGridSkeleton } from './components/common/Skeleton';
 import { ConfirmationModal } from './components/common/ConfirmationModal';
 import { ToastContainer, showToast } from './components/common/Toast';
@@ -57,6 +63,42 @@ export default function App() {
     const admin = authStorage.getAdmin();
     return (token && admin) ? admin : null;
   });
+
+  useEffect(() => {
+    if (!adminUser) return undefined;
+    const socketUrl = import.meta.env.VITE_SOCKET_URL ||
+      (window.location.hostname === 'crm.bookstayo.com'
+        ? 'https://server.crm.bookstayo.com'
+        : (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+        ? 'http://localhost:5000'
+        : window.location.origin);
+    const socket = io(socketUrl, {
+      auth: { token: authStorage.getToken() },
+      transports: ['websocket', 'polling']
+    });
+    socket.on('lead:follow-up-due', (notification) => {
+      playNotificationSound();
+      const isAssigned = notification.isAssignedToYou ||
+        (adminUser?.name && notification.targetUser &&
+          adminUser.name.trim().toLowerCase() === notification.targetUser.trim().toLowerCase());
+
+      if (isAssigned) {
+        showToast.warning(
+          notification.desc || 'Follow-up is due right now!',
+          `🔔 Priority: Assigned Follow-up Due`
+        );
+      } else {
+        showToast.info(
+          notification.desc || 'A lead follow-up reminder is due now.',
+          notification.title || 'Lead Follow-up Due'
+        );
+      }
+      queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['leads'] });
+    });
+    return () => socket.disconnect();
+  }, [adminUser?.id, adminUser?.name, adminUser?.hotelId]);
 
   // Listen for unauthorized 401 events globally
   useEffect(() => {
@@ -89,6 +131,38 @@ export default function App() {
         });
     }
   }, []);
+
+  // Permission guard: If currentModule is not permitted, fallback to dashboard
+  useEffect(() => {
+    if (!adminUser) return;
+    const modulePermMap = {
+      'front-desk': 'bookings.view',
+      'reservations': 'bookings.view',
+      'calendar': 'bookings.view',
+      'rooms': 'rooms.view',
+      'housekeeping': 'housekeeping.view',
+      'maintenance': 'maintenance.view',
+      'guests': 'guests.view',
+      'leads': 'leads.view',
+      'quotations': 'quotations.view',
+      'communications': 'communications.view',
+      'rates': 'rates.view',
+      'billing': 'billing.view',
+      'reports': 'reports.view',
+      'hotels': '*',
+      'marketing': '*',
+      'staff': 'users.manage',
+      'settings': 'hotel_settings.view'
+    };
+    const reqPerm = modulePermMap[currentModule];
+    if (reqPerm) {
+      if (reqPerm === '*' && !isSuperadmin) {
+        setCurrentModule('dashboard');
+      } else if (!hasPermission(adminUser, reqPerm)) {
+        setCurrentModule('dashboard');
+      }
+    }
+  }, [currentModule, adminUser, isSuperadmin]);
 
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -152,6 +226,25 @@ export default function App() {
   const [newTaskModalOpen, setNewTaskModalOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [newAdminOpen, setNewAdminOpen] = useState(false);
+  const [quotationEditorOpen, setQuotationEditorOpen] = useState(false);
+  const [quotationToEdit, setQuotationToEdit] = useState(null);
+  const [quotationShareOpen, setQuotationShareOpen] = useState(false);
+  const [quotationToShare, setQuotationToShare] = useState(null);
+  const [quotationPreviewOpen, setQuotationPreviewOpen] = useState(false);
+  const [quotationToPreview, setQuotationToPreview] = useState(null);
+  const [quotationDeleteConfirmOpen, setQuotationDeleteConfirmOpen] = useState(false);
+  const [quotationToDelete, setQuotationToDelete] = useState(null);
+  const [leadSearchQuery, setLeadSearchQuery] = useState('');
+
+  // Check URL parameters for public shared quotation link (?quotationId=... or ?token=...)
+  const [publicShareKey, setPublicShareKey] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('token') || params.get('quotationId') || params.get('quotation') || null;
+    } catch {
+      return null;
+    }
+  });
   const [selectedHotelId, setSelectedHotelId] = useState(() => authStorage.getSelectedHotelId() || 'ALL');
   const [selectedHotelName, setSelectedHotelName] = useState('ALL');
   const [stayDates, setStayDates] = useState(() => {
@@ -184,7 +277,7 @@ export default function App() {
       checkout: stayDates.checkOut,
       ...(activeHotelFilter ? { hotelId: activeHotelFilter } : {})
     }),
-    enabled: !!adminUser && (currentModule === 'rooms' || currentModule === 'calendar' || currentModule === 'frontdesk' || currentModule === 'housekeeping'),
+    enabled: !!adminUser && (currentModule === 'rooms' || currentModule === 'calendar' || currentModule === 'frontdesk' || currentModule === 'housekeeping' || newBookingOpen),
     staleTime: 20000
   });
 
@@ -192,7 +285,7 @@ export default function App() {
   const { data: bookings = [], isLoading: isBookingsLoading } = useQuery({
     queryKey: ['bookings', activeHotelFilter],
     queryFn: () => api.getBookings(activeHotelFilter ? { hotelId: activeHotelFilter } : {}),
-    enabled: !!adminUser && (currentModule === 'bookings' || currentModule === 'calendar' || currentModule === 'frontdesk' || currentModule === 'housekeeping'),
+    enabled: !!adminUser && (currentModule === 'bookings' || currentModule === 'calendar' || currentModule === 'frontdesk' || currentModule === 'housekeeping' || currentModule === 'marketing'),
     staleTime: 20000
   });
 
@@ -237,7 +330,7 @@ export default function App() {
   const { data: ratesData = { rates: [], coupons: [] }, isLoading: isRatesLoading } = useQuery({
     queryKey: ['rates'],
     queryFn: api.getRates,
-    enabled: !!adminUser && currentModule === 'rates',
+    enabled: !!adminUser && (currentModule === 'rates' || currentModule === 'marketing'),
     staleTime: 60000
   });
 
@@ -289,6 +382,21 @@ export default function App() {
     staleTime: 20000
   });
 
+  // Quotations & Proposals — dedicated query (lazy loaded)
+  const { data: quotations = [], isLoading: isQuotationsLoading } = useQuery({
+    queryKey: ['quotations', activeHotelFilter],
+    queryFn: () => api.getQuotations(activeHotelFilter ? { hotelId: activeHotelFilter } : {}),
+    enabled: !!adminUser && (currentModule === 'quotations' || currentModule === 'dashboard'),
+    staleTime: 20000
+  });
+
+  // Public Quotation query for guests accessing shared link
+  const { data: publicQuotationData, isLoading: isPublicQuotationLoading, error: publicQuotationError } = useQuery({
+    queryKey: ['publicQuotation', publicShareKey],
+    queryFn: () => api.getPublicQuotation(publicShareKey),
+    enabled: !!publicShareKey,
+    retry: false
+  });
 
   // ─── Mutations ────────────────────────────────────────────────────────────
 
@@ -298,6 +406,7 @@ export default function App() {
     queryClient.invalidateQueries({ queryKey: ['rooms'] });
     queryClient.invalidateQueries({ queryKey: ['hotels'] });
     queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    queryClient.invalidateQueries({ queryKey: ['quotations'] });
     queryClient.invalidateQueries({ queryKey: ['guests'] });
     queryClient.invalidateQueries({ queryKey: ['leads'] });
     queryClient.invalidateQueries({ queryKey: ['housekeeping'] });
@@ -422,16 +531,25 @@ export default function App() {
     mutationFn: api.createLead,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.invalidateQueries({ queryKey: ['leads'] });
+      showToast.success('New sales lead / group enquiry created successfully!', 'Lead Created');
+    },
+    onError: (err) => {
+      showToast.error(err.message || 'Failed to create lead', 'Create Lead Error');
     }
   });
 
-  // Lead status update — WIRED to real API
+  // Lead status and follow-up update — WIRED to real API
   const updateLeadMutation = useMutation({
     mutationFn: ({ id, data }) => api.updateLead(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.invalidateQueries({ queryKey: ['leads'] });
+    },
+    onError: (err) => {
+      showToast.error(err.message || 'Failed to update lead', 'Update Error');
     }
   });
 
@@ -485,6 +603,55 @@ export default function App() {
     mutationFn: ({ id, data }) => api.updateAdmin(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admins'] });
+    }
+  });
+
+  const createQuotationMutation = useMutation({
+    mutationFn: api.createQuotation,
+    onSuccess: () => {
+      invalidateAll();
+      setQuotationEditorOpen(false);
+      showToast.success('Quotation proposal created successfully!');
+    },
+    onError: (err) => {
+      showToast.error(err.message || 'Failed to create quotation');
+    }
+  });
+
+  const updateQuotationMutation = useMutation({
+    mutationFn: ({ id, data }) => api.updateQuotation(id, data),
+    onSuccess: () => {
+      invalidateAll();
+      setQuotationEditorOpen(false);
+      showToast.success('Quotation proposal updated successfully!');
+    },
+    onError: (err) => {
+      showToast.error(err.message || 'Failed to update quotation');
+    }
+  });
+
+  const deleteQuotationMutation = useMutation({
+    mutationFn: (id) => api.deleteQuotation(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      setQuotationDeleteConfirmOpen(false);
+      setQuotationToDelete(null);
+      showToast.success('Quotation deleted successfully');
+    },
+    onError: (err) => {
+      showToast.error(err.message || 'Failed to delete quotation');
+    }
+  });
+
+  const convertQuotationMutation = useMutation({
+    mutationFn: (id) => api.convertQuotationToBooking(id),
+    onSuccess: (data) => {
+      invalidateAll();
+      queryClient.invalidateQueries({ queryKey: ['quotations'] });
+      showToast.success(data?.message || 'Quotation converted into confirmed booking successfully!');
+    },
+    onError: (err) => {
+      showToast.error(err.message || 'Failed to convert quotation into booking');
     }
   });
 
@@ -602,6 +769,7 @@ export default function App() {
       if (notif.unread) {
         await api.markNotificationRead(notif.id);
         queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+        queryClient.invalidateQueries({ queryKey: ['notifications'] });
       }
     } catch (e) {
       console.warn('Could not mark notification read', e);
@@ -614,6 +782,50 @@ export default function App() {
     const desc = notif.desc || '';
     const text = `${title} ${desc}`.toLowerCase();
     const category = (notif.category || '').toLowerCase();
+
+    // Check for Lead / Follow-up / Enquiry
+    const isLeadNotification = notif.leadId ||
+      category === 'leads' ||
+      category === 'lead' ||
+      text.includes('follow-up') ||
+      text.includes('follow up') ||
+      text.includes('lead') ||
+      text.includes('enquiry');
+
+    if (isLeadNotification) {
+      setCurrentModule('leads');
+      const leadNameMatch = title.replace(/^(follow-up due:?\s*|new lead:?\s*|lead:?\s*)/i, '').trim();
+      const targetQuery = notif.leadId || (leadNameMatch && !leadNameMatch.toLowerCase().includes('follow') ? leadNameMatch : '');
+      if (targetQuery) {
+        setLeadSearchQuery(targetQuery);
+      }
+      showToast.info(title ? `Viewing Lead: ${title}` : 'Opened Leads & Enquiries CRM');
+      return;
+    }
+
+    // Check for Quotation
+    const qtMatch = (title + ' ' + desc).match(/\b(QT-\d+)\b/i);
+    const isQuotation = notif.quotationId ||
+      category === 'quotations' ||
+      category === 'quotation' ||
+      text.includes('quotation') ||
+      qtMatch;
+
+    if (isQuotation) {
+      setCurrentModule('quotations');
+      const targetQtId = notif.quotationId || (qtMatch ? qtMatch[1].toUpperCase() : null);
+      if (targetQtId) {
+        try {
+          const remoteQt = await api.getQuotation(targetQtId);
+          if (remoteQt) {
+            setQuotationToEdit(remoteQt);
+            setQuotationEditorOpen(true);
+          }
+        } catch {}
+      }
+      showToast.info('Navigated to Quotations Pipeline');
+      return;
+    }
 
     // Check for Booking ID pattern (e.g. BK-10488, BK-10501, BK-10842)
     const bkMatch = (title + ' ' + desc).match(/\b(BK-\d+)\b/i);
@@ -830,6 +1042,7 @@ export default function App() {
     'communications': 'Customer Communications Hub',
     'rates': 'Rate Management & Dynamic Yield',
     'billing': 'Invoicing, Billing & Payments',
+    'quotations': 'Hotel Quotations & Proposals',
     'reports': 'Reports & Yield Analytics',
     'marketing': 'Marketing & UTM Tracking',
     'staff': 'Staff Management & Permissions',
@@ -838,6 +1051,51 @@ export default function App() {
     'settings': 'Hotel Settings',
     'hotels': 'Hotels'
   };
+
+  // ─── Public Proposal View Handler (Accessible without admin login) ─────────
+  if (publicShareKey) {
+    if (isPublicQuotationLoading) {
+      return (
+        <div className="min-h-screen min-h-dvh flex flex-col items-center justify-center bg-slate-900 text-white p-6">
+          <div className="w-12 h-12 border-4 border-lime-500 border-t-transparent rounded-full animate-spin mb-4" />
+          <h2 className="text-xl font-bold font-serif tracking-wide">BookStayo Luxury Proposals</h2>
+          <p className="text-sm text-slate-400 mt-1">Preparing your tailored hotel stay quotation...</p>
+        </div>
+      );
+    }
+    if (publicQuotationError || !publicQuotationData?.quotation) {
+      return (
+        <div className="min-h-screen min-h-dvh flex flex-col items-center justify-center bg-slate-900 text-white p-6 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center text-2xl mb-4 font-bold">
+            !
+          </div>
+          <h2 className="text-2xl font-bold text-white mb-2 font-serif">Quotation Unavailable or Expired</h2>
+          <p className="text-slate-400 max-w-md text-sm mb-6">
+            The quotation link you accessed is no longer active, has expired, or is invalid. Please contact the hotel reservation desk for a refreshed proposal.
+          </p>
+          <button
+            onClick={() => {
+              window.history.replaceState({}, '', window.location.pathname);
+              setPublicShareKey(null);
+            }}
+            className="px-6 py-2.5 bg-lime-500 hover:bg-lime-400 text-slate-950 font-bold rounded-xl text-sm transition-all cursor-pointer shadow-lg shadow-lime-500/20"
+          >
+            Go to Portal
+          </button>
+        </div>
+      );
+    }
+    return (
+      <PublicQuotationView
+        quotation={publicQuotationData.quotation}
+        hotelInfo={publicQuotationData.hotel}
+        onClose={() => {
+          window.history.replaceState({}, '', window.location.pathname);
+          setPublicShareKey(null);
+        }}
+      />
+    );
+  }
 
   // If not logged in as Admin, show the authentication portal
   if (!adminUser) {
@@ -903,6 +1161,18 @@ export default function App() {
             <DashboardPage
               isLoading={isSummaryLoading}
               summary={currentSummary}
+              hotelScopeName={hotelScopeName || (isSuperadmin ? (selectedHotelName !== 'ALL' ? selectedHotelName : 'All Hotels') : (adminUser?.hotelName || 'My Hotel'))}
+              hotels={hotels}
+              selectedHotelId={selectedHotelId}
+              onSelectHotel={(hId) => {
+                setSelectedHotelId(hId);
+                authStorage.setSelectedHotelId(hId);
+                const hotelObj = hotels.find(h => String(h.hotelId) === String(hId) || String(h.id) === String(hId));
+                setSelectedHotelName(hotelObj ? hotelObj.name : 'ALL');
+                invalidateAll();
+              }}
+              isSuperadmin={isSuperadmin}
+              currentUser={adminUser}
               onSelectBooking={handleOpenBookingDetails}
               onSelectRoom={handleOpenRoomDrawer}
               onResolveAttention={handleResolveAttention}
@@ -1045,8 +1315,11 @@ export default function App() {
             ) : (
               <LeadsCRMPage
                 leadsFunnel={leadsData}
+                staff={staff}
+                initialSearch={leadSearchQuery}
                 onOpenNewLead={() => setNewLeadModalOpen(true)}
                 onUpdateLeadStatus={(id, status) => updateLeadMutation.mutate({ id, data: { status } })}
+                onUpdateLead={(id, data) => updateLeadMutation.mutate({ id, data })}
                 onConvertLeadToBooking={(lead) => {
                   setPreselectedRoomForBooking(null);
                   setPreselectedGuestForBooking({
@@ -1057,6 +1330,59 @@ export default function App() {
                   });
                   setNewBookingOpen(true);
                   updateLeadMutation.mutate({ id: lead.id, data: { status: 'Booking Converted' } });
+                }}
+                onCreateQuotationFromLead={(lead) => {
+                  setQuotationToEdit({
+                    clientName: lead.clientName,
+                    clientEmail: lead.email,
+                    clientPhone: lead.phone,
+                    clientCompany: lead.clientName,
+                    roomsCount: lead.roomsNeeded || 1,
+                    notes: `Lead #${lead.id} via ${lead.source || 'Direct'} • Target: ${lead.targetDates || 'Upcoming'}`
+                  });
+                  setQuotationEditorOpen(true);
+                }}
+              />
+            )
+          )}
+
+          {currentModule === 'quotations' && (
+            isQuotationsLoading ? (
+              <TablePageSkeleton title="Hotel Quotations & Proposals" count={6} />
+            ) : (
+              <QuotationsPage
+                quotations={quotations}
+                hotels={currentHotels}
+                selectedHotelId={selectedHotelId}
+                currentUser={adminUser}
+                isSuperadmin={isSuperadmin}
+                canCreateQuotation={hasPermission(adminUser, 'quotations.create')}
+                canEditQuotation={hasPermission(adminUser, 'quotations.edit')}
+                canShareQuotation={hasPermission(adminUser, 'quotations.share')}
+                canDeleteQuotation={hasPermission(adminUser, 'quotations.delete')}
+                canCreateBooking={hasPermission(adminUser, 'bookings.create')}
+                onOpenCreate={() => {
+                  setQuotationToEdit(null);
+                  setQuotationEditorOpen(true);
+                }}
+                onOpenEdit={(q) => {
+                  setQuotationToEdit(q);
+                  setQuotationEditorOpen(true);
+                }}
+                onOpenShare={(q) => {
+                  setQuotationToShare(q);
+                  setQuotationShareOpen(true);
+                }}
+                onOpenPreview={(q) => {
+                  setQuotationToPreview(q);
+                  setQuotationPreviewOpen(true);
+                }}
+                onDeleteQuotation={(q) => {
+                  setQuotationToDelete(q);
+                  setQuotationDeleteConfirmOpen(true);
+                }}
+                onConvertToBooking={(q) => {
+                  convertQuotationMutation.mutate(q.id);
                 }}
               />
             )
@@ -1148,11 +1474,20 @@ export default function App() {
               <ReportsPage
                 stats={currentSummary.stats || {}}
                 sources={currentSummary.bookingSources || []}
+                hotels={currentHotels}
+                isSuperadmin={isSuperadmin}
+                currentUser={adminUser}
               />
             )
           )}
 
-          {currentModule === 'marketing' && <MarketingPage />}
+          {currentModule === 'marketing' && (
+            isBookingsLoading || isRatesLoading ? (
+              <TablePageSkeleton title="Marketing & Channel Performance" count={6} />
+            ) : (
+              <MarketingPage bookings={currentBookings} coupons={ratesData.coupons || []} />
+            )
+          )}
           {currentModule === 'staff' && (
             <StaffPage
               staff={staff}
@@ -1171,7 +1506,7 @@ export default function App() {
               onOpenCreateAdmin={() => { setUserToEdit(null); setUserPermissionsModalOpen(true); }}
               onOpenCreateUser={() => { setUserToEdit(null); setUserPermissionsModalOpen(true); }}
               onEditUser={(u) => { setUserToEdit(u); setUserPermissionsModalOpen(true); }}
-              onToggleAdminStatus={(admin, status) => updateUserMutation.mutate({ id: admin.id, data: { status } })}
+              onToggleAdminStatus={(admin, status) => updateUserMutation.mutate({ id: admin.id || admin._id, data: { status } })}
               onMemberCreated={() => {
                 queryClient.invalidateQueries({ queryKey: ['staff'] });
                 queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -1207,6 +1542,10 @@ export default function App() {
         onSelectBooking={handleOpenBookingDetails}
         onSelectRoom={handleOpenRoomDrawer}
         onSelectInvoice={(inv) => { setSelectedInvoice(inv); setFolioModalOpen(true); }}
+        onSelectQuotation={(qt) => {
+          setQuotationToEdit(qt);
+          setQuotationEditorOpen(true);
+        }}
       />
 
       {/* 4. Notification Panel Overlay */}
@@ -1266,7 +1605,7 @@ export default function App() {
           setPreselectedHotelForBooking(null);
         }}
         onSubmit={(data) => createBookingMutation.mutateAsync(data)}
-        rooms={currentRooms}
+        rooms={apiRooms}
         hotels={currentHotels}
         staff={staff}
         onStaffCreated={() => queryClient.invalidateQueries({ queryKey: ['staff'] })}
@@ -1314,6 +1653,10 @@ export default function App() {
         isOpen={newLeadModalOpen}
         onClose={() => setNewLeadModalOpen(false)}
         staff={staff}
+        hotels={currentHotels}
+        isSuperadmin={isSuperadmin}
+        currentUser={adminUser}
+        selectedHotelId={selectedHotelId}
         onStaffCreated={() => queryClient.invalidateQueries({ queryKey: ['staff'] })}
         onSubmit={(lead) => createLeadMutation.mutate(lead)}
       />
@@ -1400,6 +1743,76 @@ export default function App() {
           }
         }}
         isSaving={createUserMutation.isPending || updateUserMutation.isPending}
+      />
+
+      {/* 13.5 Hotel-Wise Customizable Quotation Editor Modal */}
+      <QuotationEditorModal
+        isOpen={quotationEditorOpen}
+        onClose={() => {
+          setQuotationEditorOpen(false);
+          setQuotationToEdit(null);
+        }}
+        quotation={quotationToEdit}
+        hotels={hotels}
+        selectedHotelId={selectedHotelId !== 'ALL' ? selectedHotelId : (adminUser?.hotelId || 1)}
+        currentUser={adminUser}
+        onSave={(data) => {
+          if (quotationToEdit?.id) {
+            updateQuotationMutation.mutate({ id: quotationToEdit.id, data });
+          } else {
+            createQuotationMutation.mutate(data);
+          }
+        }}
+        isSaving={createQuotationMutation.isPending || updateQuotationMutation.isPending}
+      />
+
+      {/* 13.6 Quotation Multi-Channel Share Modal */}
+      <QuotationShareModal
+        isOpen={quotationShareOpen}
+        onClose={() => {
+          setQuotationShareOpen(false);
+          setQuotationToShare(null);
+        }}
+        quotation={quotationToShare}
+        onOpenPreview={(q) => {
+          setQuotationShareOpen(false);
+          setQuotationToPreview(q);
+          setQuotationPreviewOpen(true);
+        }}
+      />
+
+      {/* 13.7 Full Screen / Modal Proposal Preview */}
+      {quotationPreviewOpen && quotationToPreview && (
+        <PublicQuotationView
+          quotation={quotationToPreview}
+          hotelInfo={hotels.find(h => Number(h.hotelId || h.id) === Number(quotationToPreview.hotelId)) || null}
+          isModal={true}
+          onClose={() => {
+            setQuotationPreviewOpen(false);
+            setQuotationToPreview(null);
+          }}
+        />
+      )}
+
+      {/* 13.8 Quotation Delete Confirmation Dialog */}
+      <ConfirmationModal
+        isOpen={quotationDeleteConfirmOpen}
+        onClose={() => {
+          setQuotationDeleteConfirmOpen(false);
+          setQuotationToDelete(null);
+        }}
+        onConfirm={() => {
+          if (quotationToDelete?.id) {
+            deleteQuotationMutation.mutate(quotationToDelete.id);
+          }
+        }}
+        isLoading={deleteQuotationMutation.isPending}
+        title={`Delete Quotation #${quotationToDelete?.id}?`}
+        message={`Are you sure you want to delete this quotation for "${quotationToDelete?.clientName || 'Guest'}"? This action cannot be undone.`}
+        confirmText="Delete Quotation"
+        cancelText="Keep Quotation"
+        type="delete"
+        variant="danger"
       />
 
       {/* 14. Sign Out Confirmation Dialog */}

@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import {
@@ -18,7 +19,8 @@ import {
   GuestMessage,
   Admin,
   EmailLog,
-  Payment
+  Payment,
+  Quotation
 } from '../models/index.js';
 import { ENV } from '../config/env.js';
 import {
@@ -27,7 +29,15 @@ import {
   verifyWebhookSignature,
   fetchPaymentDetails
 } from '../services/razorpayService.js';
-import { sendBookingConfirmationEmail, buildBookingEmailHtml } from '../services/emailService.js';
+import { buildLeadHistoryEntry } from '../services/leadHistory.js';
+import { buildLeadAccessQuery } from '../services/leadAccess.js';
+import {
+  sendBookingConfirmationEmail,
+  buildBookingEmailHtml,
+  sendQuotationEmail,
+  verifySmtpConnection,
+  sendGenericEmail
+} from '../services/emailService.js';
 import {
   publicAdmin,
   requireAuth,
@@ -121,7 +131,16 @@ router.get('/dashboard/summary', requireAuth, requirePermission('dashboard.view'
         status: { $ne: 'RESOLVED' },
         ...hotelFilterQuery
       }).sort({ createdAt: -1 }),
-      Notification.find(hotelFilterQuery).sort({ createdAt: -1 }).limit(20),
+      Notification.find(!isSuper ? {
+        $or: [
+          ...(scopeHotelId ? [{ hotelId: scopeHotelId }] : []),
+          { hotelId: null },
+          { hotelId: 0 },
+          { hotelId: { $exists: false } },
+          { targetUser: req.admin.name },
+          { targetUser: req.admin.email }
+        ]
+      } : (scopeHotelId ? { $or: [{ hotelId: scopeHotelId }, { hotelId: null }, { hotelId: 0 }] } : {})).sort({ createdAt: -1 }).limit(20),
       GuestMessage.find(hotelFilterQuery).sort({ createdAt: -1 }).limit(20),
       Hotel.find()
     ]);
@@ -479,10 +498,21 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
       assignedStaff
     } = req.body;
 
+    if (!roomNumber || !String(roomNumber).trim()) {
+      return res.status(400).json({ error: 'Select a room before creating the booking.' });
+    }
+
     // 1. Double-booking overlap prevention
-    const targetRoomNumber = String(roomNumber || '101');
+    const targetRoomNumber = String(roomNumber).trim();
     const targetCheckIn = checkIn || todayISO();
     const targetCheckOut = checkOut || new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0];
+    const availableRooms = await getMappedRooms({ checkin: targetCheckIn, checkout: targetCheckOut });
+    const selectedRoom = availableRooms.find(room =>
+      Number(room.hotelId) === assignedHotelId && String(room.number) === targetRoomNumber
+    );
+    if (!selectedRoom || selectedRoom.available === 0 || (selectedRoom.status !== 'Available' && !(Number(selectedRoom.available) > 0))) {
+      return res.status(409).json({ error: 'The selected room is not available for those dates. Refresh availability and choose another room.' });
+    }
 
     const overlap = await Booking.findOne({
       hotelId: assignedHotelId,
@@ -1055,6 +1085,684 @@ router.post('/invoices/pay', requireAuth, requirePermission('invoices.pay'), asy
   }
 });
 
+// Send Tax Invoice / Folio via Email (Supports Gmail & custom SMTP)
+router.post('/invoices/:id/send-email', requireAuth, requirePermission('invoices.view'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const { id } = req.params;
+    let inv = await Invoice.findOne({ id });
+
+    if (!inv) {
+      const { invoices } = await getLiveOpsData();
+      inv = invoices.find(i => i.id === id);
+    }
+
+    if (!inv) {
+      return res.status(404).json({ error: 'Invoice not found.' });
+    }
+
+    if (!isSuper) {
+      const myHotelId = Number(req.admin.hotelId);
+      const myTenantId = req.admin.tenantId || `HTL-${String(myHotelId).padStart(3, '0')}`;
+      const match = (inv.hotelId != null && Number(inv.hotelId) === myHotelId) ||
+                    (inv.tenantId && inv.tenantId === myTenantId);
+      if (!match) {
+        return res.status(403).json({ error: 'Access denied: Invoice belongs to another hotel property.' });
+      }
+    }
+
+    const recipient = (req.body.email || inv.guestEmail || '').trim();
+    if (!recipient || !recipient.includes('@')) {
+      return res.status(400).json({ error: 'A valid guest email address is required.' });
+    }
+
+    const booking = (await Booking.findOne({ id: inv.bookingId })) || {
+      id: inv.bookingId || id,
+      guest: inv.guestName,
+      email: recipient,
+      phone: inv.guestPhone,
+      roomNumber: inv.roomNumber,
+      roomType: inv.roomType,
+      checkIn: inv.checkIn,
+      checkOut: inv.checkOut,
+      hotelName: inv.hotelName,
+      amount: inv.total,
+      paidAmount: inv.paidAmount,
+      balance: inv.balance
+    };
+
+    let hotelConfig = null;
+    if (inv.hotelId) {
+      hotelConfig = await Hotel.findOne({ hotelId: Number(inv.hotelId) });
+    }
+    if (!hotelConfig?.smtp?.user) {
+      hotelConfig = await Hotel.findOne({ 'smtp.user': { $exists: true, $ne: '' } });
+    }
+
+    const emailResult = await sendBookingConfirmationEmail({
+      booking,
+      invoice: inv,
+      customEmail: recipient,
+      customConfig: hotelConfig?.smtp?.user ? hotelConfig.smtp : null
+    });
+
+    if (!emailResult.success) {
+      return res.status(400).json({ error: emailResult.error || 'Failed to dispatch invoice email.' });
+    }
+
+    await EmailLog.create({
+      id: `EML-INV-${Date.now()}`,
+      hotelId: inv.hotelId,
+      hotelName: inv.hotelName,
+      tenantId: inv.tenantId,
+      recipient: emailResult.to,
+      subject: emailResult.subject,
+      status: 'SENT',
+      messageId: emailResult.messageId,
+      previewUrl: emailResult.previewUrl
+    });
+
+    await logAudit(
+      req.admin.name,
+      'INVOICE EMAIL SENT',
+      `Sent tax invoice #${inv.id} to ${emailResult.to}`,
+      inv.hotelId,
+      inv.hotelName
+    );
+
+    res.json({
+      success: true,
+      message: `Tax Invoice #${inv.id} emailed successfully to ${recipient}!`,
+      previewUrl: emailResult.previewUrl
+    });
+  } catch (err) {
+    console.error('Send invoice email error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Test SMTP connection & optional test email dispatch
+router.post('/email/test-smtp', requireAuth, async (req, res) => {
+  try {
+    const { testEmail, smtpConfig } = req.body;
+    let configToTest = smtpConfig;
+
+    if (!configToTest?.user) {
+      const scopeHotelId = resolveHotelScope(req);
+      const hotel = await Hotel.findOne(scopeHotelId ? { hotelId: scopeHotelId } : { 'smtp.user': { $exists: true, $ne: '' } });
+      if (hotel?.smtp?.user) {
+        configToTest = hotel.smtp;
+      }
+    }
+
+    const verification = await verifySmtpConnection(configToTest);
+    if (!verification.success) {
+      return res.status(400).json(verification);
+    }
+
+    if (testEmail) {
+      const sendResult = await sendGenericEmail({
+        to: testEmail,
+        subject: 'StayFlow Hotel CRM — SMTP & Gmail Test Email',
+        text: 'Hello!\n\nThis is a verification email from your StayFlow Hotel CRM system.\nYour SMTP and Gmail App Password credentials are properly configured and operational.\n\nBest regards,\nStayFlow Reservations Team',
+        html: `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+            <div style="background: #0f172a; color: #ffffff; padding: 16px 20px; border-radius: 8px; margin-bottom: 20px;">
+              <h2 style="margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em;">StayFlow Hotel CRM</h2>
+              <p style="margin: 4px 0 0; font-size: 12px; color: #94a3b8;">Email Dispatch & SMTP Test</p>
+            </div>
+            <div style="color: #1e293b; font-size: 14px; line-height: 1.6;">
+              <p><strong>✓ Connection Verified Successfully!</strong></p>
+              <p>Your SMTP credentials (<strong>${verification.type}</strong> via ${verification.user}) are connected and functioning properly.</p>
+              <p style="margin-top: 16px; font-size: 12px; color: #64748b;">You can now dispatch accommodation quotations, tax invoices, and booking confirmations directly through this email address.</p>
+            </div>
+            <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #94a3b8; text-align: center;">
+              StayFlow CRM &bull; Hotel Management Suite
+            </div>
+          </div>
+        `,
+        customConfig: configToTest
+      });
+
+      if (!sendResult.success) {
+        return res.status(400).json({
+          success: false,
+          error: `Verified credentials, but failed to deliver test email: ${sendResult.error}`
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: `Test email dispatched successfully to ${testEmail}!`,
+        details: verification,
+        previewUrl: sendResult.previewUrl
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `SMTP credentials verified successfully (${verification.type})!`,
+      details: verification
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ============================================================================
+// 3.5. CUSTOMIZABLE QUOTATIONS & PROPOSALS — Hotel Wise & Role-Scoped
+// ============================================================================
+
+// Public access endpoint for shared quotation proposals (NO AUTH REQUIRED)
+router.get('/quotations/public/:shareKey', async (req, res) => {
+  try {
+    const { shareKey } = req.params;
+    const quotation = await Quotation.findOne({
+      $or: [{ id: shareKey }, { shareToken: shareKey }]
+    });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation proposal not found or link has expired.' });
+    }
+
+    // Include hotel settings & contact info
+    const hotelConfig = await Hotel.findOne({ hotelId: quotation.hotelId }).lean().catch(() => null);
+
+    res.json({
+      quotation,
+      hotel: {
+        name: quotation.hotelName || hotelConfig?.name || 'Hotel Property',
+        address: hotelConfig?.address || quotation.hotelContact?.address || '',
+        phone: hotelConfig?.phone || quotation.hotelContact?.phone || '',
+        email: hotelConfig?.email || quotation.hotelContact?.email || '',
+        website: hotelConfig?.website || quotation.hotelContact?.website || '',
+        gstin: hotelConfig?.gstin || quotation.hotelContact?.gstin || '',
+        bankDetails: hotelConfig?.bankDetails || quotation.bankDetails || {}
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// List quotations (Scoped by Superadmin vs Hotel Admin / Staff)
+router.get('/quotations', requireAuth, requirePermission('quotations.view'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const scopeHotelId = resolveHotelScope(req);
+    const myTenantId = resolveTenantId(req);
+    const { status, search, hotelId } = req.query;
+
+    const query = {};
+
+    if (!isSuper) {
+      const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+      query.$or = [
+        { hotelId: myHotelId },
+        ...(myTenantId ? [{ tenantId: myTenantId }] : [])
+      ];
+    } else if (hotelId && hotelId !== 'ALL') {
+      query.hotelId = Number(hotelId);
+    } else if (scopeHotelId != null) {
+      query.hotelId = scopeHotelId;
+    }
+
+    if (status && status !== 'ALL') {
+      query.status = status;
+    }
+
+    if (search) {
+      const regex = new RegExp(search, 'i');
+      const searchCond = [
+        { id: regex },
+        { clientName: regex },
+        { clientCompany: regex },
+        { clientEmail: regex },
+        { clientPhone: regex },
+        { roomType: regex },
+        { hotelName: regex }
+      ];
+      if (query.$or) {
+        query.$and = [{ $or: query.$or }, { $or: searchCond }];
+        delete query.$or;
+      } else {
+        query.$or = searchCond;
+      }
+    }
+
+    const quotations = await Quotation.find(query).sort({ createdAt: -1 });
+    res.json(quotations);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Get single quotation by ID
+router.get('/quotations/:id', requireAuth, requirePermission('quotations.view'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const quotation = await Quotation.findOne({ id: req.params.id });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    if (!isSuper) {
+      const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+      const myTenantId = resolveTenantId(req);
+      const match = (quotation.hotelId != null && Number(quotation.hotelId) === myHotelId) ||
+                    (myTenantId && quotation.tenantId === myTenantId);
+      if (!match) {
+        return res.status(403).json({ error: 'Access denied: Quotation belongs to another hotel property.' });
+      }
+    }
+
+    res.json(quotation);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Create new quotation
+router.post('/quotations', requireAuth, requirePermission('quotations.create'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const scopeHotelId = resolveHotelScope(req);
+    const hotels = await getMappedHotels();
+
+    let assignedHotelId = Number(req.admin.hotelId);
+    let assignedHotelName = req.admin.hotelName || '';
+    let assignedTenantId = req.admin.tenantId || (assignedHotelId ? `HTL-${String(assignedHotelId).padStart(3, '0')}` : '');
+
+    if (isSuper) {
+      if (req.body.hotelId) assignedHotelId = Number(req.body.hotelId);
+      else if (scopeHotelId) assignedHotelId = scopeHotelId;
+      else assignedHotelId = hotels[0]?.hotelId || 1;
+
+      const match = hotels.find(h => Number(h.hotelId) === assignedHotelId);
+      assignedHotelName = match?.name || req.body.hotelName || 'Primary Hotel';
+      assignedTenantId = `HTL-${String(assignedHotelId).padStart(3, '0')}`;
+    }
+
+    // Default hotel settings & bank details
+    const hotelConfig = await Hotel.findOne({ hotelId: assignedHotelId });
+
+    const {
+      clientName,
+      clientEmail,
+      clientPhone,
+      clientCompany,
+      clientAddress,
+      clientGstin,
+      checkIn,
+      checkOut,
+      nights = 1,
+      adults = 2,
+      children = 0,
+      roomsCount = 1,
+      roomType = 'Deluxe Room',
+      mealPlan = 'CP - Continental Plan (Breakfast Included)',
+      date = todayISO(),
+      validUntil,
+      status = 'Sent',
+      title = 'Hotel Accommodation Quotation',
+      items = [],
+      subtotal,
+      taxRate = 12,
+      discount = 0,
+      advanceRequired = 0,
+      inclusions,
+      exclusions,
+      terms,
+      notes,
+      hotelContact,
+      bankDetails
+    } = req.body;
+
+    if (!clientName || !clientName.trim()) {
+      return res.status(400).json({ error: 'Client / Guest name is required.' });
+    }
+
+    // Format & calculate line items
+    const formattedItems = (items.length ? items : [{ desc: `${roomType} (${nights} Nights)`, qty: Number(nights || 1), rate: 4500, amount: 4500 * Number(nights || 1) }]).map(it => {
+      const q = Number(it.qty) || 1;
+      const r = Number(it.rate) || Number(it.amount) || 0;
+      return {
+        desc: it.desc || 'Accommodation & Services',
+        sac: it.sac || '996311',
+        qty: q,
+        rate: r,
+        amount: Number(it.amount) || (q * r)
+      };
+    });
+
+    const calculatedSubtotal = Number(subtotal) || formattedItems.reduce((acc, it) => acc + it.amount, 0);
+    const calculatedTax = Math.round(calculatedSubtotal * (Number(taxRate) / 100));
+    const calculatedTotal = Math.max(0, calculatedSubtotal + calculatedTax - Number(discount || 0));
+
+    const quotationId = req.body.id || `QT-H${assignedHotelId}-${Date.now().toString().slice(-6)}`;
+    const shareToken = crypto.randomBytes(16).toString('hex');
+
+    const newQuotation = await Quotation.create({
+      id: quotationId,
+      hotelId: assignedHotelId,
+      hotelName: assignedHotelName,
+      tenantId: assignedTenantId,
+      title: title || 'Hotel Accommodation Quotation',
+      leadId: req.body.leadId || '',
+      clientName: clientName.trim(),
+      clientEmail: clientEmail ? clientEmail.trim() : '',
+      clientPhone: clientPhone ? clientPhone.trim() : '',
+      clientCompany: clientCompany ? clientCompany.trim() : '',
+      clientAddress: clientAddress ? clientAddress.trim() : '',
+      clientGstin: clientGstin ? clientGstin.trim() : '',
+      checkIn: checkIn || todayISO(),
+      checkOut: checkOut || addDays(todayISO(), 1),
+      nights: Number(nights) || 1,
+      adults: Number(adults) || 2,
+      children: Number(children) || 0,
+      roomsCount: Number(roomsCount) || 1,
+      roomType: roomType || 'Deluxe Room',
+      mealPlan: mealPlan || 'CP - Continental Plan (Breakfast Included)',
+      date: date || todayISO(),
+      validUntil: validUntil || addDays(todayISO(), 7),
+      status: status || 'Sent',
+      items: formattedItems,
+      subtotal: calculatedSubtotal,
+      taxRate: Number(taxRate),
+      tax: calculatedTax,
+      discount: Number(discount),
+      total: calculatedTotal,
+      advanceRequired: Number(advanceRequired || 0),
+      currency: '₹',
+      inclusions: inclusions || '• Welcome drink on arrival\n• Complimentary high-speed Wi-Fi\n• Access to swimming pool & fitness center\n• Complimentary buffet breakfast',
+      exclusions: exclusions || '• Airport transfers (available upon request at additional charge)\n• Mini-bar and laundry services\n• Extra bed / mattress charges',
+      terms: terms || hotelConfig?.invoiceTerms || '1. Rates are subject to availability at the time of confirmed reservation.\n2. 50% advance payment required to guarantee booking.\n3. Free cancellation up to 48 hours prior to check-in.\n4. Check-in: 02:00 PM | Check-out: 11:00 AM.',
+      notes: notes || hotelConfig?.invoiceNotes || 'Thank you for considering our hotel! We look forward to hosting you for a memorable stay.',
+      hotelContact: hotelContact || {
+        phone: hotelConfig?.phone || '+91 98765 43210',
+        email: hotelConfig?.email || `reservations@${assignedHotelName.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
+        address: hotelConfig?.address || '',
+        website: hotelConfig?.website || 'https://bookstayo.com',
+        gstin: hotelConfig?.gstin || `27AAACB${1000 + assignedHotelId}F1Z5`,
+        pan: hotelConfig?.pan || `AAACB${1000 + assignedHotelId}F`
+      },
+      bankDetails: bankDetails || hotelConfig?.bankDetails || {},
+      preparedBy: req.admin.name || 'Reservations Team',
+      preparedById: String(req.admin._id || ''),
+      shareToken
+    });
+
+    await logAudit(
+      req.admin.name,
+      'QUOTATION CREATED',
+      `${newQuotation.id} for ${newQuotation.clientName} (₹${calculatedTotal}) @ ${assignedHotelName}`,
+      assignedHotelId,
+      assignedHotelName
+    );
+
+    res.status(201).json(newQuotation);
+  } catch (err) {
+    console.error('Create quotation error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Update quotation (100% fully editable)
+router.put('/quotations/:id', requireAuth, requirePermission('quotations.edit'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const { id } = req.params;
+    const quotation = await Quotation.findOne({ id });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    if (!isSuper) {
+      const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+      const myTenantId = resolveTenantId(req);
+      const match = (quotation.hotelId != null && Number(quotation.hotelId) === myHotelId) ||
+                    (myTenantId && quotation.tenantId === myTenantId);
+      if (!match) {
+        return res.status(403).json({ error: 'Access denied: You can only edit quotations for your assigned hotel.' });
+      }
+    }
+
+    const updateData = { ...req.body };
+
+    // Recalculate totals if items or rates were provided
+    if (updateData.items && Array.isArray(updateData.items)) {
+      updateData.items = updateData.items.map(it => {
+        const q = Number(it.qty) || 1;
+        const r = Number(it.rate) || 0;
+        return {
+          desc: it.desc || 'Accommodation & Services',
+          sac: it.sac || '996311',
+          qty: q,
+          rate: r,
+          amount: Number(it.amount) || (q * r)
+        };
+      });
+      const subtotal = updateData.items.reduce((acc, it) => acc + it.amount, 0);
+      updateData.subtotal = subtotal;
+      const rate = updateData.taxRate != null ? Number(updateData.taxRate) : (quotation.taxRate || 12);
+      updateData.tax = Math.round(subtotal * (rate / 100));
+      const discount = Number(updateData.discount || 0);
+      updateData.total = Math.max(0, subtotal + updateData.tax - discount);
+    }
+
+    Object.assign(quotation, updateData);
+    await quotation.save();
+
+    await logAudit(
+      req.admin.name,
+      'QUOTATION UPDATED',
+      `${quotation.id} for ${quotation.clientName} (₹${quotation.total})`,
+      quotation.hotelId,
+      quotation.hotelName
+    );
+
+    res.json(quotation);
+  } catch (err) {
+    console.error('Update quotation error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Delete quotation
+router.delete('/quotations/:id', requireAuth, requirePermission('quotations.delete'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const quotation = await Quotation.findOne({ id: req.params.id });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    if (!isSuper) {
+      const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+      const myTenantId = resolveTenantId(req);
+      const match = (quotation.hotelId != null && Number(quotation.hotelId) === myHotelId) ||
+                    (myTenantId && quotation.tenantId === myTenantId);
+      if (!match) {
+        return res.status(403).json({ error: 'Access denied: You can only delete quotations of your assigned hotel.' });
+      }
+    }
+
+    await Quotation.deleteOne({ id: req.params.id });
+
+    await logAudit(
+      req.admin.name,
+      'QUOTATION DELETED',
+      `${quotation.id} for ${quotation.clientName}`,
+      quotation.hotelId,
+      quotation.hotelName
+    );
+
+    res.json({ success: true, message: 'Quotation removed successfully' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Send Quotation via Email
+router.post('/quotations/:id/send-email', requireAuth, requirePermission('quotations.share'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const quotation = await Quotation.findOne({ id: req.params.id });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    if (!isSuper) {
+      const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+      const myTenantId = resolveTenantId(req);
+      const match = (quotation.hotelId != null && Number(quotation.hotelId) === myHotelId) ||
+                    (myTenantId && quotation.tenantId === myTenantId);
+      if (!match) {
+        return res.status(403).json({ error: 'Access denied.' });
+      }
+    }
+
+    const { email: customEmail, publicUrl: customUrl } = req.body;
+    const origin = req.headers.origin || 'http://localhost:5173';
+    const publicUrl = customUrl || `${origin}?quotationId=${quotation.id}&token=${quotation.shareToken}`;
+
+    let hotelConfig = null;
+    if (quotation.hotelId) {
+      hotelConfig = await Hotel.findOne({ hotelId: Number(quotation.hotelId) });
+    }
+    if (!hotelConfig?.smtp?.user) {
+      hotelConfig = await Hotel.findOne({ 'smtp.user': { $exists: true, $ne: '' } });
+    }
+
+    const emailResult = await sendQuotationEmail({
+      quotation,
+      customEmail,
+      publicUrl,
+      customConfig: hotelConfig?.smtp?.user ? hotelConfig.smtp : null
+    });
+
+    if (!emailResult.success) {
+      return res.status(400).json({ error: emailResult.error || 'Failed to send email' });
+    }
+
+    quotation.emailSent = true;
+    quotation.emailSentAt = new Date();
+    await quotation.save();
+
+    await EmailLog.create({
+      id: `EML-QT-${Date.now()}`,
+      hotelId: quotation.hotelId,
+      hotelName: quotation.hotelName,
+      tenantId: quotation.tenantId,
+      recipient: emailResult.to,
+      subject: emailResult.subject,
+      status: 'SENT',
+      messageId: emailResult.messageId,
+      previewUrl: emailResult.previewUrl
+    });
+
+    await logAudit(
+      req.admin.name,
+      'QUOTATION EMAIL SENT',
+      `Sent quotation #${quotation.id} to ${emailResult.to}`,
+      quotation.hotelId,
+      quotation.hotelName
+    );
+
+    res.json({
+      success: true,
+      message: `Quotation sent successfully to ${emailResult.to}`,
+      previewUrl: emailResult.previewUrl
+    });
+  } catch (err) {
+    console.error('Send quotation email error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Convert Quotation into Confirmed Booking in PMS
+router.post('/quotations/:id/convert-to-booking', requireAuth, requirePermission('bookings.create'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const quotation = await Quotation.findOne({ id: req.params.id });
+
+    if (!quotation) {
+      return res.status(404).json({ error: 'Quotation not found' });
+    }
+
+    if (!isSuper) {
+      const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+      const myTenantId = resolveTenantId(req);
+      const match = (quotation.hotelId != null && Number(quotation.hotelId) === myHotelId) ||
+                    (myTenantId && quotation.tenantId === myTenantId);
+      if (!match) {
+        return res.status(403).json({ error: 'Access denied.' });
+      }
+    }
+
+    const targetHotelId = quotation.hotelId || (req.admin.hotelId ? Number(req.admin.hotelId) : 1);
+    const targetHotelName = quotation.hotelName || req.admin.hotelName || '';
+    const newBookingId = `BK-${Date.now().toString().slice(-6)}`;
+
+    // Create booking from quotation data
+    const newBooking = await Booking.create({
+      id: newBookingId,
+      guest: quotation.clientName,
+      guestId: `G-${Date.now().toString().slice(-4)}`,
+      email: quotation.clientEmail || '',
+      phone: quotation.clientPhone || '',
+      vip: false,
+      roomNumber: req.body.roomNumber || '101',
+      roomType: quotation.roomType || 'Deluxe Room',
+      hotelId: targetHotelId,
+      hotelName: targetHotelName,
+      tenantId: quotation.tenantId || `HTL-${String(targetHotelId).padStart(3, '0')}`,
+      checkIn: quotation.checkIn || todayISO(),
+      checkOut: quotation.checkOut || addDays(todayISO(), 1),
+      nights: quotation.nights || 1,
+      adults: quotation.adults || 2,
+      children: quotation.children || 0,
+      origin: 'local',
+      source: 'Quotation Proposal',
+      status: 'EXPECTED',
+      paymentStatus: quotation.advanceRequired > 0 ? 'PARTIAL' : 'PENDING',
+      amount: quotation.total,
+      paidAmount: quotation.advanceRequired || 0,
+      balance: Math.max(0, quotation.total - (quotation.advanceRequired || 0)),
+      createdDate: todayISO(),
+      specialRequests: quotation.notes || '',
+      assignedStaff: req.admin.name || 'Sales Team'
+    });
+
+    // Update Quotation status to Converted
+    quotation.status = 'Converted';
+    quotation.bookingId = newBookingId;
+    await quotation.save();
+
+    await logAudit(
+      req.admin.name,
+      'QUOTATION CONVERTED TO BOOKING',
+      `Quotation #${quotation.id} converted to Booking #${newBookingId} for ${quotation.clientName} (₹${quotation.total})`,
+      targetHotelId,
+      targetHotelName
+    );
+
+    res.json({
+      success: true,
+      message: `Quotation converted to reservation #${newBookingId}!`,
+      booking: newBooking,
+      quotation
+    });
+  } catch (err) {
+    console.error('Convert quotation to booking error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ============================================================================
 // 4. USERS, ROLES & PERMISSIONS — Single Superadmin Owner + Hotel Users
 // ============================================================================
@@ -1178,20 +1886,64 @@ router.post('/users', requireAuth, async (req, res) => {
   }
 });
 
+// Helper: Resolve either Admin or Staff member cleanly without CastError on non-ObjectId strings
+async function findUserOrStaff(idParam) {
+  const cleanId = String(idParam || '').trim();
+  if (!cleanId) return { user: null, staffMember: null };
+
+  let user = null;
+  let staffMember = null;
+
+  // 1. If valid ObjectId, try finding Admin
+  if (mongoose.Types.ObjectId.isValid(cleanId)) {
+    user = await Admin.findById(cleanId);
+  }
+
+  // 2. If not found, try finding Admin by email or string id
+  if (!user) {
+    user = await Admin.findOne({ email: cleanId.toLowerCase() });
+  }
+
+  // 3. Try finding Staff member by id, _id, or email
+  const staffQuery = [{ id: cleanId }, { email: cleanId.toLowerCase() }];
+  if (mongoose.Types.ObjectId.isValid(cleanId)) {
+    staffQuery.push({ _id: cleanId });
+  }
+  staffMember = await Staff.findOne({ $or: staffQuery });
+
+  // 4. Cross-reference: If Admin not found but Staff exists, check Admin by Staff email
+  if (!user && staffMember?.email) {
+    user = await Admin.findOne({ email: staffMember.email.toLowerCase() });
+  }
+
+  // 5. Cross-reference: If Staff not found but Admin exists, check Staff by Admin email
+  if (!staffMember && user?.email) {
+    staffMember = await Staff.findOne({ email: user.email.toLowerCase() });
+  }
+
+  return { user, staffMember };
+}
+
 router.put('/users/:id', requireAuth, async (req, res) => {
   try {
     const isSuper = isSuperadminRole(req.admin.role);
     const isHotelAdmin = req.admin.role === 'Admin';
-    const user = await Admin.findById(req.params.id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    const { user, staffMember } = await findUserOrStaff(req.params.id);
 
-    // Non-superadmin can only edit users in their own hotel
+    if (!user && !staffMember) {
+      return res.status(404).json({ error: 'User or staff member not found' });
+    }
+
     const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
     const myTenantId = resolveTenantId(req);
-    const userBelongsToMyHotel = (user.hotelId != null && Number(user.hotelId) === myHotelId) ||
-      (myTenantId && user.tenantId === myTenantId);
 
-    if (!isSuper && !userBelongsToMyHotel) {
+    const targetHotelId = user ? user.hotelId : staffMember.hotelId;
+    const targetTenantId = user ? user.tenantId : staffMember.tenantId;
+    const belongsToMyHotel = (targetHotelId != null && Number(targetHotelId) === myHotelId) ||
+      (myTenantId && targetTenantId === myTenantId);
+
+    // Non-superadmin can only edit users in their own hotel
+    if (!isSuper && !belongsToMyHotel) {
       return res.status(403).json({ error: 'Access denied: You can only manage staff of your assigned hotel property.' });
     }
 
@@ -1201,7 +1953,7 @@ router.put('/users/:id', requireAuth, async (req, res) => {
     }
 
     // Cannot demote or edit the single Superadmin Owner role
-    if (user.isOwner || isSuperadminRole(user.role)) {
+    if (user && (user.isOwner || isSuperadminRole(user.role))) {
       if (!isSuper) {
         return res.status(403).json({ error: 'Forbidden: You cannot modify Superadmin accounts.' });
       }
@@ -1215,38 +1967,145 @@ router.put('/users/:id', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'Forbidden: You cannot assign Superadmin role.' });
     }
 
-    if (req.body.name) user.name = req.body.name.trim();
-    if (req.body.phone !== undefined) user.phone = req.body.phone;
-    if (req.body.designation) user.designation = req.body.designation;
-    if (req.body.status) user.status = req.body.status;
-    if (Array.isArray(req.body.permissions)) user.permissions = req.body.permissions;
+    // If an Admin account exists:
+    if (user) {
+      if (req.body.name) user.name = req.body.name.trim();
+      if (req.body.phone !== undefined) user.phone = req.body.phone;
+      if (req.body.designation) user.designation = req.body.designation;
+      if (req.body.status) user.status = req.body.status;
+      if (Array.isArray(req.body.permissions)) user.permissions = req.body.permissions;
 
-    if (req.body.role && req.body.role !== 'Superadmin') {
-      user.role = req.body.role;
-    }
-
-    if (isSuper && req.body.hotelId !== undefined) {
-      const assignedHotelId = req.body.hotelId === '' || req.body.hotelId === null ? null : Number(req.body.hotelId);
-      user.hotelId = assignedHotelId;
-      if (assignedHotelId) {
-        const hotels = await getMappedHotels();
-        const match = hotels.find(h => Number(h.hotelId) === assignedHotelId);
-        user.hotelName = match?.name || req.body.hotelName || '';
-        user.tenantId = `HTL-${String(assignedHotelId).padStart(3, '0')}`;
-      } else {
-        user.hotelName = '';
-        user.tenantId = '';
+      if (req.body.role && req.body.role !== 'Superadmin') {
+        user.role = req.body.role;
       }
+
+      if (isSuper && req.body.hotelId !== undefined) {
+        const assignedHotelId = req.body.hotelId === '' || req.body.hotelId === null ? null : Number(req.body.hotelId);
+        user.hotelId = assignedHotelId;
+        if (assignedHotelId) {
+          const hotels = await getMappedHotels();
+          const match = hotels.find(h => Number(h.hotelId) === assignedHotelId);
+          user.hotelName = match?.name || req.body.hotelName || '';
+          user.tenantId = `HTL-${String(assignedHotelId).padStart(3, '0')}`;
+        } else {
+          user.hotelName = '';
+          user.tenantId = '';
+        }
+      }
+
+      if (req.body.password && String(req.body.password).length >= 6) {
+        const salt = await bcrypt.genSalt(10);
+        user.password = await bcrypt.hash(String(req.body.password), salt);
+      }
+
+      await user.save();
+
+      // Keep Staff collection in sync if matching staff record exists
+      if (staffMember) {
+        if (req.body.name) staffMember.name = user.name;
+        if (req.body.phone !== undefined) staffMember.phone = user.phone;
+        if (req.body.status) staffMember.status = user.status;
+        if (req.body.designation || req.body.role) staffMember.role = user.designation || user.role;
+        staffMember.hotelId = user.hotelId;
+        staffMember.hotelName = user.hotelName;
+        staffMember.tenantId = user.tenantId;
+        await staffMember.save();
+      }
+
+      await logAudit(
+        req.admin.name,
+        'USER/PERMISSIONS UPDATED',
+        `${user.email} (${user.role} - ${user.designation} @ ${user.hotelName || user.hotelId})`,
+        user.hotelId,
+        user.hotelName
+      );
+
+      return res.json(publicAdmin(user));
     }
 
-    if (req.body.password && String(req.body.password).length >= 6) {
-      const salt = await bcrypt.genSalt(10);
-      user.password = await bcrypt.hash(String(req.body.password), salt);
-    }
+    // Otherwise, we are updating an operational Staff member (e.g. STF-5)
+    if (staffMember) {
+      if (req.body.name) staffMember.name = req.body.name.trim();
+      if (req.body.phone !== undefined) staffMember.phone = req.body.phone;
+      if (req.body.designation || req.body.role) {
+        staffMember.role = req.body.designation || req.body.role;
+      }
+      if (req.body.department) staffMember.department = req.body.department;
+      if (req.body.status) staffMember.status = req.body.status;
 
-    await user.save();
-    await logAudit(req.admin.name, 'USER/PERMISSIONS UPDATED', `${user.email} (${user.role} - ${user.designation} @ ${user.hotelName || user.hotelId})`, user.hotelId, user.hotelName);
-    res.json(publicAdmin(user));
+      if (isSuper && req.body.hotelId !== undefined) {
+        const assignedHotelId = req.body.hotelId === '' || req.body.hotelId === null ? null : Number(req.body.hotelId);
+        staffMember.hotelId = assignedHotelId;
+        if (assignedHotelId) {
+          const hotels = await getMappedHotels();
+          const match = hotels.find(h => Number(h.hotelId) === assignedHotelId);
+          staffMember.hotelName = match?.name || req.body.hotelName || '';
+          staffMember.tenantId = `HTL-${String(assignedHotelId).padStart(3, '0')}`;
+        } else {
+          staffMember.hotelName = '';
+          staffMember.tenantId = '';
+        }
+      }
+
+      await staffMember.save();
+
+      // If user provided a password or granted specific permissions/Admin role, create an Admin login account
+      let createdOrLinkedAdmin = null;
+      if (req.body.password || req.body.role === 'Admin' || (Array.isArray(req.body.permissions) && req.body.permissions.length > 0)) {
+        const defaultPassword = req.body.password && String(req.body.password).length >= 6
+          ? String(req.body.password)
+          : 'staff123';
+        const salt = await bcrypt.genSalt(10);
+        const hashed = await bcrypt.hash(defaultPassword, salt);
+
+        createdOrLinkedAdmin = await Admin.create({
+          name: staffMember.name,
+          email: staffMember.email.toLowerCase(),
+          password: hashed,
+          role: req.body.role === 'Admin' ? 'Admin' : 'Employee',
+          isOwner: false,
+          hotelId: staffMember.hotelId,
+          hotelName: staffMember.hotelName,
+          tenantId: staffMember.tenantId,
+          designation: req.body.designation || staffMember.role || 'Staff Member',
+          permissions: Array.isArray(req.body.permissions) && req.body.permissions.length > 0
+            ? req.body.permissions
+            : (req.body.role === 'Admin' ? ROLE_PRESETS.Admin : ROLE_PRESETS.FrontDesk),
+          phone: staffMember.phone || '',
+          status: staffMember.status || 'Active',
+          department: staffMember.department || 'Operations',
+          createdBy: req.admin.email
+        });
+      }
+
+      await logAudit(
+        req.admin.name,
+        'STAFF UPDATED',
+        `${staffMember.email} (${staffMember.role} @ ${staffMember.hotelName || staffMember.hotelId})`,
+        staffMember.hotelId,
+        staffMember.hotelName
+      );
+
+      if (createdOrLinkedAdmin) {
+        return res.json(publicAdmin(createdOrLinkedAdmin));
+      }
+
+      return res.json({
+        id: staffMember.id,
+        _id: staffMember._id,
+        name: staffMember.name,
+        email: staffMember.email,
+        role: staffMember.role || 'Employee',
+        department: staffMember.department,
+        designation: staffMember.role,
+        phone: staffMember.phone || '',
+        status: staffMember.status || 'Active',
+        hotelId: staffMember.hotelId,
+        hotelName: staffMember.hotelName,
+        tenantId: staffMember.tenantId,
+        permissions: []
+      });
+    }
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1254,26 +2113,39 @@ router.put('/users/:id', requireAuth, async (req, res) => {
 
 router.delete('/users/:id', requireAuth, async (req, res) => {
   try {
-    const user = await Admin.findById(req.params.id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    const { user, staffMember } = await findUserOrStaff(req.params.id);
+    if (!user && !staffMember) {
+      return res.status(404).json({ error: 'User or staff member not found' });
+    }
 
-    if (user.isOwner || isSuperadminRole(user.role)) {
+    if (user && (user.isOwner || isSuperadminRole(user.role))) {
       return res.status(400).json({ error: 'Cannot delete the platform Superadmin (Owner) account.' });
     }
 
     const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
     const myTenantId = resolveTenantId(req);
-    const userBelongsToMyHotel = (user.hotelId != null && Number(user.hotelId) === myHotelId) ||
-      (myTenantId && user.tenantId === myTenantId);
 
-    if (!isSuperadminRole(req.admin.role) && !userBelongsToMyHotel) {
+    const targetHotelId = user ? user.hotelId : staffMember.hotelId;
+    const targetTenantId = user ? user.tenantId : staffMember.tenantId;
+    const belongsToMyHotel = (targetHotelId != null && Number(targetHotelId) === myHotelId) ||
+      (myTenantId && targetTenantId === myTenantId);
+
+    if (!isSuperadminRole(req.admin.role) && !belongsToMyHotel) {
       return res.status(403).json({ error: 'Access denied: You can only remove users from your hotel.' });
     }
 
-    user.status = 'Inactive';
-    await user.save();
+    if (user) {
+      user.status = 'Inactive';
+      await user.save();
+      await Staff.updateMany({ email: user.email.toLowerCase() }, { $set: { status: 'Inactive' } });
+      await logAudit(req.admin.name, 'USER DEACTIVATED', user.email, user.hotelId, user.hotelName);
+    } else if (staffMember) {
+      staffMember.status = 'Inactive';
+      await staffMember.save();
+      await Admin.updateMany({ email: staffMember.email.toLowerCase() }, { $set: { status: 'Inactive' } });
+      await logAudit(req.admin.name, 'STAFF DEACTIVATED', staffMember.email, staffMember.hotelId, staffMember.hotelName);
+    }
 
-    await logAudit(req.admin.name, 'USER DEACTIVATED', user.email, user.hotelId, user.hotelName);
     res.json({ success: true, message: 'User deactivated successfully' });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1370,11 +2242,16 @@ router.put('/hotel-settings/:hotelId', requireAuth, requirePermission('hotel_set
       return res.status(403).json({ error: 'Access denied: You can only update settings for your assigned hotel.' });
     }
 
+    const updateData = { ...req.body };
+    if (updateData.smtp?.pass) {
+      updateData.smtp.pass = String(updateData.smtp.pass).replace(/\s+/g, '').trim();
+    }
+
     const updated = await Hotel.findOneAndUpdate(
       { hotelId: targetHotelId },
       {
         $set: {
-          ...req.body,
+          ...updateData,
           hotelId: targetHotelId,
           tenantId: `HTL-${String(targetHotelId).padStart(3, '0')}`
         }
@@ -1413,7 +2290,11 @@ router.get('/settings', requireAuth, async (req, res) => {
 
 router.put('/settings', requireAuth, requireSuperadmin, async (req, res) => {
   try {
-    const hotel = await Hotel.findOneAndUpdate({}, { $set: req.body }, { new: true, upsert: true });
+    const updateData = { ...req.body };
+    if (updateData.smtp?.pass) {
+      updateData.smtp.pass = String(updateData.smtp.pass).replace(/\s+/g, '').trim();
+    }
+    const hotel = await Hotel.findOneAndUpdate({}, { $set: updateData }, { new: true, upsert: true });
     await logAudit(req.admin.name, 'MASTER SETTINGS UPDATED', 'Global hotel settings modified');
     res.json(hotel);
   } catch (err) {
@@ -1711,9 +2592,9 @@ router.post('/guests', requireAuth, requirePermission('guests.create'), async (r
       hotelId: scopeHotelId,
       hotelName: req.admin.hotelName || '',
       ...req.body,
-      totalStays: 1,
+      totalStays: 0,
       totalSpent: 0,
-      loyaltyPoints: 100,
+      loyaltyPoints: null,
       lastStay: 'Active'
     });
     res.status(201).json(newGuest);
@@ -1753,12 +2634,32 @@ router.get('/leads', requireAuth, requirePermission('leads.view'), async (req, r
 
 router.post('/leads', requireAuth, requirePermission('leads.create'), async (req, res) => {
   try {
-    const scopeHotelId = resolveHotelScope(req);
+    const isSuper = isSuperadminRole(req.admin.role);
+    let assignedHotelId = !isSuper
+      ? (req.admin.hotelId != null ? Number(req.admin.hotelId) : null)
+      : (req.body.hotelId ? Number(req.body.hotelId) : (resolveHotelScope(req) || 1));
+    let assignedHotelName = req.admin.hotelName || '';
+    if (isSuper && assignedHotelId) {
+      const hotelDoc = await Hotel.findOne({ hotelId: assignedHotelId });
+      if (hotelDoc) assignedHotelName = hotelDoc.name;
+    }
+    const assignedTenantId = assignedHotelId ? `HTL-${String(assignedHotelId).padStart(3, '0')}` : '';
+
     const newLead = await Lead.create({
       id: `LEAD-${Date.now().toString().slice(-5)}`,
-      hotelId: scopeHotelId,
-      hotelName: req.admin.hotelName || '',
-      ...req.body
+      hotelId: assignedHotelId,
+      hotelName: assignedHotelName,
+      tenantId: assignedTenantId,
+      ...Object.fromEntries(
+        Object.entries(req.body).filter(([key]) => key !== 'hotelId' && key !== 'hotelName' && key !== 'tenantId')
+      ),
+      history: [{
+        action: 'Lead created',
+        changedBy: req.admin.name || req.admin.email || 'System',
+        previousValue: '',
+        newValue: `New enquiry captured for ${assignedHotelName || 'Hotel #' + assignedHotelId}`,
+        changedAt: new Date()
+      }]
     });
     res.status(201).json(newLead);
   } catch (err) {
@@ -1768,11 +2669,57 @@ router.post('/leads', requireAuth, requirePermission('leads.create'), async (req
 
 router.put('/leads/:id', requireAuth, requirePermission('leads.edit'), async (req, res) => {
   try {
+    const scopeHotelId = resolveHotelScope(req);
+    const accessQuery = buildLeadAccessQuery({
+      leadId: req.params.id,
+      scopeHotelId,
+      isSuperadmin: isSuperadminRole(req.admin.role)
+    });
+    const existingLead = accessQuery ? await Lead.findOne(accessQuery) : null;
+    if (!existingLead) {
+      return res.status(404).json({ error: 'Lead not found' });
+    }
+
+    const allowedFields = [
+      'status',
+      'salesperson',
+      'followUpDate',
+      'followUpTime',
+      'followUpAt',
+      'remarks',
+      'targetDates',
+      'roomsNeeded',
+      'estBudget',
+      'source'
+    ];
+    const updatePayload = Object.fromEntries(
+      Object.entries(req.body).filter(([key]) => allowedFields.includes(key))
+    );
+    const historyEntries = [];
+    const changedBy = req.admin.name || req.admin.email || 'System';
+
+    for (const [field, newValue] of Object.entries(updatePayload)) {
+      const previousValue = existingLead[field] ?? '';
+      if (String(previousValue) !== String(newValue)) {
+        historyEntries.push(buildLeadHistoryEntry({
+          field,
+          previousValue,
+          newValue,
+          changedBy,
+          changedAt: new Date()
+        }));
+      }
+    }
+
     const lead = await Lead.findOneAndUpdate(
-      { id: req.params.id },
-      { $set: req.body },
+      accessQuery,
+      {
+        $set: updatePayload,
+        $push: { history: { $each: historyEntries, $slice: -50 } }
+      },
       { new: true }
     );
+    await logAudit(changedBy, 'LEAD UPDATED', `${lead.id} (${lead.clientName})`, lead.hotelId, lead.hotelName, req.ip);
     res.json(lead);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2120,8 +3067,21 @@ router.put('/tasks/:id/toggle', requireAuth, async (req, res) => {
 
 router.get('/notifications', requireAuth, async (req, res) => {
   try {
+    const isSuper = isSuperadminRole(req.admin.role);
     const scopeHotelId = resolveHotelScope(req);
-    const notifs = await Notification.find(scopeHotelId ? { hotelId: scopeHotelId } : {}).sort({ createdAt: -1 }).limit(30);
+    const filter = !isSuper
+      ? {
+          $or: [
+            ...(scopeHotelId ? [{ hotelId: scopeHotelId }] : []),
+            { hotelId: null },
+            { hotelId: 0 },
+            { hotelId: { $exists: false } },
+            { targetUser: req.admin.name },
+            { targetUser: req.admin.email }
+          ]
+        }
+      : (scopeHotelId ? { $or: [{ hotelId: scopeHotelId }, { hotelId: null }, { hotelId: 0 }] } : {});
+    const notifs = await Notification.find(filter).sort({ createdAt: -1 }).limit(30);
     res.json(notifs);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2234,6 +3194,101 @@ router.post('/staff', requireAuth, requirePermission('users.manage'), async (req
   }
 });
 
+router.put('/staff/:id', requireAuth, requirePermission('users.manage'), async (req, res) => {
+  try {
+    const { user, staffMember } = await findUserOrStaff(req.params.id);
+    if (!staffMember && !user) {
+      return res.status(404).json({ error: 'Staff member not found' });
+    }
+
+    const isSuper = isSuperadminRole(req.admin.role);
+    const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+    const myTenantId = resolveTenantId(req);
+
+    const targetHotelId = staffMember ? staffMember.hotelId : user.hotelId;
+    const targetTenantId = staffMember ? staffMember.tenantId : user.tenantId;
+    const belongsToMyHotel = (targetHotelId != null && Number(targetHotelId) === myHotelId) ||
+      (myTenantId && targetTenantId === myTenantId);
+
+    if (!isSuper && !belongsToMyHotel) {
+      return res.status(403).json({ error: 'Access denied: You can only manage staff of your assigned hotel property.' });
+    }
+
+    if (staffMember) {
+      if (req.body.name) staffMember.name = req.body.name.trim();
+      if (req.body.phone !== undefined) staffMember.phone = req.body.phone;
+      if (req.body.department) staffMember.department = req.body.department;
+      if (req.body.role || req.body.designation) staffMember.role = req.body.role || req.body.designation;
+      if (req.body.status) staffMember.status = req.body.status;
+      await staffMember.save();
+    }
+
+    if (user) {
+      if (req.body.name) user.name = req.body.name.trim();
+      if (req.body.phone !== undefined) user.phone = req.body.phone;
+      if (req.body.status) user.status = req.body.status;
+      if (req.body.role && req.body.role !== 'Superadmin') user.role = req.body.role;
+      if (req.body.designation) user.designation = req.body.designation;
+      await user.save();
+    }
+
+    await logAudit(
+      req.admin.name,
+      'STAFF UPDATED',
+      `${staffMember?.email || user?.email} (${staffMember?.role || user?.role})`,
+      targetHotelId,
+      staffMember?.hotelName || user?.hotelName
+    );
+
+    res.json(staffMember || publicAdmin(user));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/staff/:id', requireAuth, requirePermission('users.manage'), async (req, res) => {
+  try {
+    const { user, staffMember } = await findUserOrStaff(req.params.id);
+    if (!staffMember && !user) {
+      return res.status(404).json({ error: 'Staff member not found' });
+    }
+
+    const isSuper = isSuperadminRole(req.admin.role);
+    const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+    const myTenantId = resolveTenantId(req);
+
+    const targetHotelId = staffMember ? staffMember.hotelId : user.hotelId;
+    const targetTenantId = staffMember ? staffMember.tenantId : user.tenantId;
+    const belongsToMyHotel = (targetHotelId != null && Number(targetHotelId) === myHotelId) ||
+      (myTenantId && targetTenantId === myTenantId);
+
+    if (!isSuper && !belongsToMyHotel) {
+      return res.status(403).json({ error: 'Access denied: You can only remove staff from your hotel.' });
+    }
+
+    if (staffMember) {
+      staffMember.status = 'Inactive';
+      await staffMember.save();
+    }
+    if (user) {
+      user.status = 'Inactive';
+      await user.save();
+    }
+
+    await logAudit(
+      req.admin.name,
+      'STAFF DEACTIVATED',
+      staffMember?.email || user?.email,
+      targetHotelId,
+      staffMember?.hotelName || user?.hotelName
+    );
+
+    res.json({ success: true, message: 'Staff member deactivated successfully' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/audit-logs', requireAuth, requireSuperadmin, async (req, res) => {
   try {
     const logs = await AuditLog.find().sort({ createdAt: -1 }).limit(50);
@@ -2280,11 +3335,12 @@ router.get('/search', requireAuth, async (req, res) => {
     const scopeHotelId = resolveHotelScope(req);
     const myTenantId = resolveTenantId(req);
 
-    let [bookings, guests, rooms, invoices] = await Promise.all([
+    let [bookings, guests, rooms, invoices, quotations] = await Promise.all([
       getMappedBookings(),
       getMappedGuests(scopeHotelId),
       getMappedRooms(),
-      getMappedInvoices(scopeHotelId).catch(() => [])
+      getMappedInvoices(scopeHotelId).catch(() => []),
+      Quotation.find().lean().catch(() => [])
     ]);
 
     if (!isSuper) {
@@ -2305,11 +3361,16 @@ router.get('/search', requireAuth, async (req, res) => {
         (g.hotelId != null && Number(g.hotelId) === myHotelId) ||
         (myTenantId && g.tenantId === myTenantId)
       );
+      quotations = quotations.filter(q =>
+        (q.hotelId != null && Number(q.hotelId) === myHotelId) ||
+        (myTenantId && q.tenantId === myTenantId)
+      );
     } else if (scopeHotelId != null) {
       bookings = bookings.filter(b => b.hotelId != null && Number(b.hotelId) === scopeHotelId);
       rooms = rooms.filter(r => r.hotelId != null && Number(r.hotelId) === scopeHotelId);
       invoices = invoices.filter(i => i.hotelId != null && Number(i.hotelId) === scopeHotelId);
       guests = guests.filter(g => g.hotelId != null && Number(g.hotelId) === scopeHotelId);
+      quotations = quotations.filter(q => q.hotelId != null && Number(q.hotelId) === scopeHotelId);
     }
 
     const matchingBookings = bookings.filter(b =>
@@ -2336,14 +3397,22 @@ router.get('/search', requireAuth, async (req, res) => {
       String(inv.bookingId || '').toLowerCase().includes(q)
     ).slice(0, 5);
 
+    const matchingQuotations = (quotations || []).filter(qt =>
+      String(qt.id || '').toLowerCase().includes(q) ||
+      String(qt.clientName || '').toLowerCase().includes(q) ||
+      String(qt.clientCompany || '').toLowerCase().includes(q) ||
+      String(qt.roomType || '').toLowerCase().includes(q)
+    ).slice(0, 5);
+
     res.json({
       bookings: matchingBookings,
       guests: matchingGuests,
       rooms: matchingRooms,
-      invoices: matchingInvoices
+      invoices: matchingInvoices,
+      quotations: matchingQuotations
     });
   } catch (err) {
-    res.status(500).json({ error: err.message, bookings: [], guests: [], rooms: [], invoices: [] });
+    res.status(500).json({ error: err.message, bookings: [], guests: [], rooms: [], invoices: [], quotations: [] });
   }
 });
 

@@ -17,6 +17,12 @@ import { DashboardSkeleton } from '../components/common/Skeleton';
 export function DashboardPage({
   isLoading = false,
   summary = {},
+  hotelScopeName = '',
+  hotels = [],
+  selectedHotelId = 'ALL',
+  onSelectHotel = null,
+  isSuperadmin = false,
+  currentUser = null,
   onSelectBooking,
   onSelectRoom,
   onResolveAttention,
@@ -35,6 +41,52 @@ export function DashboardPage({
 
   return (
     <div className="space-y-6 pb-12">
+      {/* Hotel Context Banner */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-white border border-slate-200/90 rounded-2xl shadow-2xs">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-lime-50 border border-lime-200 flex items-center justify-center text-lime-800 text-lg shrink-0">
+            🏨
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-black text-slate-900 tracking-tight">
+                {isSuperadmin
+                  ? (selectedHotelId === 'ALL' || !selectedHotelId ? 'Consolidated Group Dashboard' : `${hotelScopeName || 'Property'} Dashboard`)
+                  : `${currentUser?.hotelName || hotelScopeName || 'My Hotel'} Dashboard`}
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-lime-100 text-lime-800 border border-lime-300">
+                {isSuperadmin ? (selectedHotelId === 'ALL' || !selectedHotelId ? 'Group Overview' : 'Hotel Specific') : 'Hotel Property'}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 font-medium">
+              {isSuperadmin
+                ? 'Superadmin overview: Monitoring live occupancy, folios, leads and arrivals across properties'
+                : `Active Operations Desk for ${currentUser?.hotelName || 'this property'}`}
+            </p>
+          </div>
+        </div>
+
+        {isSuperadmin && hotels && hotels.length > 0 && (
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[11px] font-bold text-slate-500 hidden sm:inline">Switch Property:</span>
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+              <select
+                value={selectedHotelId || 'ALL'}
+                onChange={(e) => onSelectHotel && onSelectHotel(e.target.value)}
+                className="bg-transparent font-bold text-slate-800 outline-none cursor-pointer text-xs"
+              >
+                <option value="ALL">🏢 All Hotels (Consolidated)</option>
+                {hotels.map((h) => (
+                  <option key={h.hotelId || h.id} value={String(h.hotelId || h.id)}>
+                    🏨 {h.name} (#{h.hotelId || h.id})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* 1. Top 5 KPI Stat Cards */}
       <KPICards
         stats={stats}

@@ -26,7 +26,16 @@ const HotelSchema = new mongoose.Schema({
   totalRooms: { type: Number, default: 50 },
   checkInTime: { type: String, default: "14:00" },
   checkOutTime: { type: String, default: "11:00" },
-  logoUrl: { type: String, default: "" }
+  logoUrl: { type: String, default: "" },
+  smtp: {
+    service: { type: String, default: "gmail" },
+    host: { type: String, default: "smtp.gmail.com" },
+    port: { type: Number, default: 465 },
+    secure: { type: Boolean, default: true },
+    user: { type: String, default: "" },
+    pass: { type: String, default: "" },
+    from: { type: String, default: "" }
+  }
 }, { timestamps: true });
 
 // 2. Room Model
@@ -78,8 +87,8 @@ const BookingSchema = new mongoose.Schema({
   guestId: { type: String },
   email: { type: String },
   phone: { type: String },
-  nationality: { type: String, default: "Indian" },
-  idProof: { type: String, default: "Aadhaar Card (Verified)" },
+  nationality: { type: String, default: "" },
+  idProof: { type: String, default: "" },
   vip: { type: Boolean, default: false },
   roomNumber: { type: String, required: true },
   roomType: { type: String, required: true },
@@ -118,11 +127,11 @@ const GuestSchema = new mongoose.Schema({
   phone: { type: String },
   vip: { type: Boolean, default: false },
   tier: { type: String, default: "REGULAR" }, // VIP GUEST, RETURNING, CORPORATE, REGULAR
-  totalStays: { type: Number, default: 1 },
+  totalStays: { type: Number, default: 0 },
   totalSpent: { type: Number, default: 0 },
-  loyaltyPoints: { type: Number, default: 100 },
-  nationality: { type: String, default: "Indian" },
-  idDoc: { type: String, default: "Aadhaar Card" },
+  loyaltyPoints: { type: Number },
+  nationality: { type: String, default: "" },
+  idDoc: { type: String, default: "" },
   address: { type: String, default: "" },
   preferences: { type: String, default: "" },
   notes: { type: String, default: "" },
@@ -142,8 +151,18 @@ const LeadSchema = new mongoose.Schema({
   estBudget: { type: Number, default: 150000 },
   status: { type: String, default: "New Enquiry" }, // New Enquiry, Contacted, Proposal Quoted, Booking Converted
   salesperson: { type: String, default: "Anjali Gupta" },
-  followUpDate: { type: String, default: "Today" },
-  source: { type: String, default: "Website Form" }
+  followUpDate: { type: String, default: "" },
+  followUpTime: { type: String, default: "" },
+  followUpAt: { type: String, default: "" },
+  remarks: { type: String, default: "" },
+  source: { type: String, default: "Website Form" },
+  history: [{
+    action: { type: String, required: true },
+    changedBy: { type: String, default: "System" },
+    previousValue: { type: String, default: "" },
+    newValue: { type: String, default: "" },
+    changedAt: { type: Date, default: Date.now }
+  }]
 }, { timestamps: true });
 
 // 6. Invoice Model — Fully Editable & Hotel/Tenant Isolated
@@ -232,7 +251,11 @@ const NotificationSchema = new mongoose.Schema({
   desc: { type: String, required: true },
   time: { type: String, default: "Just now" },
   unread: { type: Boolean, default: true },
-  icon: { type: String, default: "calendar" }
+  icon: { type: String, default: "calendar" },
+  leadId: { type: String, default: "" },
+  followUpAt: { type: String, default: "" },
+  leadUrl: { type: String, default: "" },
+  targetUser: { type: String, default: "" }
 }, { timestamps: true });
 
 // 10. Rate Rule & Coupon Models
@@ -391,6 +414,88 @@ const PaymentSchema = new mongoose.Schema({
   verifiedAt: { type: Date }
 }, { timestamps: true });
 
+// 17. Quotation / Proposal Model — 100% Customizable & Hotel/Tenant Isolated
+const QuotationSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true },
+  hotelId: { type: Number, index: true },
+  hotelName: { type: String, default: "" },
+  tenantId: { type: String, default: "", index: true },
+  title: { type: String, default: "Hotel Accommodation Quotation" },
+  leadId: { type: String, default: "" },
+  bookingId: { type: String, default: "" },
+  clientName: { type: String, required: true },
+  clientEmail: { type: String, default: "" },
+  clientPhone: { type: String, default: "" },
+  clientCompany: { type: String, default: "" },
+  clientAddress: { type: String, default: "" },
+  clientGstin: { type: String, default: "" },
+  checkIn: { type: String, default: "" },
+  checkOut: { type: String, default: "" },
+  nights: { type: Number, default: 1 },
+  adults: { type: Number, default: 2 },
+  children: { type: Number, default: 0 },
+  roomsCount: { type: Number, default: 1 },
+  roomType: { type: String, default: "Deluxe Room" },
+  mealPlan: { type: String, default: "CP - Continental Plan (Breakfast Included)" },
+  date: { type: String, default: () => new Date().toISOString().split('T')[0] },
+  validUntil: { type: String, default: "" },
+  status: {
+    type: String,
+    default: "Sent",
+    enum: ["Draft", "Sent", "Accepted", "Negotiating", "Rejected", "Expired", "Converted"]
+  },
+  items: [{
+    desc: { type: String, required: true },
+    sac: { type: String, default: "996311" },
+    qty: { type: Number, default: 1 },
+    rate: { type: Number, default: 0 },
+    amount: { type: Number, required: true }
+  }],
+  subtotal: { type: Number, default: 0 },
+  taxRate: { type: Number, default: 12 },
+  tax: { type: Number, default: 0 },
+  discount: { type: Number, default: 0 },
+  total: { type: Number, required: true },
+  advanceRequired: { type: Number, default: 0 },
+  currency: { type: String, default: "₹" },
+  inclusions: {
+    type: String,
+    default: "• Welcome drink on arrival\n• Complimentary high-speed Wi-Fi\n• Access to swimming pool & fitness center\n• Complimentary buffet breakfast"
+  },
+  exclusions: {
+    type: String,
+    default: "• Airport transfers (available upon request at additional charge)\n• Mini-bar and laundry services\n• Extra bed / mattress charges"
+  },
+  terms: {
+    type: String,
+    default: "1. Rates are subject to availability at the time of confirmed reservation.\n2. 50% advance payment required to guarantee booking.\n3. Free cancellation up to 48 hours prior to check-in.\n4. Check-in: 02:00 PM | Check-out: 11:00 AM."
+  },
+  notes: {
+    type: String,
+    default: "Thank you for considering our hotel! We look forward to hosting you for a memorable stay."
+  },
+  hotelContact: {
+    phone: { type: String, default: "" },
+    email: { type: String, default: "" },
+    address: { type: String, default: "" },
+    website: { type: String, default: "" },
+    gstin: { type: String, default: "" },
+    pan: { type: String, default: "" }
+  },
+  bankDetails: {
+    bankName: { type: String, default: "" },
+    accountNumber: { type: String, default: "" },
+    accountName: { type: String, default: "" },
+    ifsc: { type: String, default: "" },
+    upiId: { type: String, default: "" }
+  },
+  preparedBy: { type: String, default: "" },
+  preparedById: { type: String, default: "" },
+  shareToken: { type: String, index: true },
+  emailSent: { type: Boolean, default: false },
+  emailSentAt: { type: Date }
+}, { timestamps: true });
+
 export const Hotel = mongoose.model('Hotel', HotelSchema);
 export const Room = mongoose.model('Room', RoomSchema);
 export const Booking = mongoose.model('Booking', BookingSchema);
@@ -409,3 +514,5 @@ export const Admin = mongoose.model('Admin', AdminSchema);
 export const BookingOverlay = mongoose.model('BookingOverlay', BookingOverlaySchema);
 export const EmailLog = mongoose.model('EmailLog', EmailLogSchema);
 export const Payment = mongoose.model('Payment', PaymentSchema);
+export const Quotation = mongoose.model('Quotation', QuotationSchema);
+

@@ -184,7 +184,7 @@ export function InvoiceEditorModal({
               <span>Hotel Property Assignment</span>
             </span>
             <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-lime-100 text-lime-800 rounded-md">
-              Tenant #{formData.hotelId}
+              Property #{formData.hotelId}
             </span>
           </div>
 

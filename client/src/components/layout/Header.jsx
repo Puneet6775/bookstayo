@@ -92,7 +92,7 @@ export function Header({
                 {adminUser?.hotelName || currentHotelName()}
               </span>
               <span className="text-[9px] font-bold text-slate-400 leading-tight hidden sm:block truncate">
-                Tenant #{adminUser?.hotelId || '001'} • Supreme Admin
+                {adminUser?.designation || (adminUser?.role === 'Admin' ? 'Hotel Administrator' : 'Staff Member')}
               </span>
             </div>
           </div>
@@ -129,8 +129,7 @@ export function Header({
             className="font-bold shadow-xs shadow-lime-200 text-xs px-2 sm:px-2.5 py-1.5 shrink-0"
           >
             <span className="hidden xl:inline">New Reservation</span>
-            <span className="hidden sm:inline xl:hidden">+ Reserve</span>
-            <span className="sm:hidden font-extrabold text-[11px]">+</span>
+            <span className="hidden sm:inline xl:hidden">Reserve</span>
           </Button>
         )}
 
@@ -169,7 +168,7 @@ export function Header({
               type="button"
               onClick={onOpenProfile}
               className="flex items-center gap-1.5 py-1 px-1.5 sm:px-2 bg-slate-50 hover:bg-slate-100/90 rounded-xl border border-slate-200/60 hover:border-lime-500/50 transition-all cursor-pointer group text-left shadow-2xs"
-              title={`Logged in as ${adminUser?.name} (${isSuperadmin ? '👑 Superadmin Owner' : isHotelAdmin ? '🛡️ Supreme Hotel Admin' : '👤 Hotel Staff'})`}
+              title={`Logged in as ${adminUser?.name} (${isSuperadmin ? '👑 Superadmin Owner' : isHotelAdmin ? '🛡️ Hotel Admin' : '👤 Hotel Staff'})`}
             >
               <div className="relative shrink-0">
                 <img
@@ -187,7 +186,7 @@ export function Header({
                   {isSuperadmin ? (
                     <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" title="👑 Superadmin Owner / Hotel Group" />
                   ) : isHotelAdmin ? (
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" title="🛡️ Supreme Hotel Admin" />
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" title="🛡️ Hotel Admin" />
                   ) : (
                     <User className="w-3.5 h-3.5 text-blue-500 shrink-0" title="👤 Hotel Staff" />
                   )}

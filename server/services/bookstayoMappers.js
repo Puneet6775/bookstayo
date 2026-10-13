@@ -185,7 +185,7 @@ export function mapOrderToBooking(payload, overlay = null, today = todayISO()) {
     guestId: customer.customer_id != null ? `C-${customer.customer_id}` : '',
     email: customer.email || '',
     phone: customer.mobile || '',
-    nationality: 'Indian',
+    nationality: '',
     idProof: '',
     vip: false,
     hotelName: room.hotel_name || '',
@@ -713,8 +713,8 @@ export function deriveGuests(bookings = []) {
         tier: 'REGULAR',
         totalStays: 0,
         totalSpent: 0,
-        loyaltyPoints: 100,
-        nationality: booking.nationality || 'Indian',
+        loyaltyPoints: null,
+        nationality: booking.nationality || '',
         idDoc: booking.idProof || '',
         address: booking.billingAddress?.city || '',
         preferences: '',
@@ -737,8 +737,7 @@ export function deriveGuests(bookings = []) {
 
   return Array.from(map.values()).map((guest) => ({
     ...guest,
-    tier: guest.totalStays > 1 ? 'RETURNING' : 'REGULAR',
-    loyaltyPoints: 100 + guest.totalStays * 50
+    tier: guest.totalStays > 1 ? 'RETURNING' : 'REGULAR'
   }));
 }
 

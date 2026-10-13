@@ -379,12 +379,6 @@ export function AuthPage({ onLoginSuccess }) {
             </form>
           )}
         </div>
-
-        {/* Security badge */}
-        <div className="flex items-center justify-center gap-2 text-slate-500 text-xs">
-          <ShieldCheck className="w-4 h-4 text-emerald-500" />
-          <span>Secured with JWT, bcrypt hashing & MongoDB Atlas</span>
-        </div>
       </div>
     </div>
   );

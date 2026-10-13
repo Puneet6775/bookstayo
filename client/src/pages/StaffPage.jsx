@@ -170,7 +170,7 @@ export function StaffPage({
           <p className="text-xs text-slate-500">
             {isSuperadmin
               ? '👑 Platform Superadmin (Group Owner) manages all properties, Hotel Admins, and overall role matrices'
-              : `🛡️ Hotel Administrator is supreme for ${currentUser?.hotelName || 'this property'} and can manage all staff and operations`}
+              : `🛡️ Hotel Administrator manages ${currentUser?.hotelName || 'this property'} and can manage all staff and operations`}
           </p>
         </div>
 
@@ -182,7 +182,7 @@ export function StaffPage({
             onClick={() => setShowAddMemberModal(true)}
             className="text-xs font-bold"
           >
-            + Team Member
+            Add Team Member
           </Button>
 
           <Button
@@ -192,12 +192,12 @@ export function StaffPage({
             onClick={handleOpenAdd}
             className="font-bold shadow-xs shadow-lime-200 text-xs"
           >
-            + Add Hotel User & Role
+            Add Hotel User & Role
           </Button>
         </div>
       </div>
 
-      {/* 2. Hotel Admin Supreme Banner (when logged in as Hotel Admin) */}
+      {/* 2. Hotel Admin Banner (when logged in as Hotel Admin) */}
       {!isSuperadmin && (
         <div className="p-4 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-2xs">
           <div className="flex items-start sm:items-center gap-3">
@@ -206,18 +206,15 @@ export function StaffPage({
             </div>
             <div>
               <p className="font-extrabold text-emerald-950 text-sm flex items-center gap-2">
-                <span>Supreme Control: {currentUser?.hotelName || 'Assigned Hotel'}</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-200/70 text-emerald-900 font-bold">
-                  Tenant #{currentUser?.hotelId || '001'}
-                </span>
+                <span>Hotel Administration: {currentUser?.hotelName || 'Assigned Hotel'}</span>
               </p>
               <p className="text-[11px] text-emerald-700 font-medium">
-                As the Hotel Administrator, you belong to this hotel and have supreme authority to manage all staff, front desk employees, room inventories, bookings, and billing for this property.
+                As the Hotel Administrator, you belong to this hotel and have full authority to manage all staff, front desk employees, room inventories, bookings, and billing for this property.
               </p>
             </div>
           </div>
           <span className="px-2.5 py-1 rounded-xl bg-emerald-700 text-white font-extrabold text-[10px] uppercase tracking-wider shrink-0 shadow-xs self-start sm:self-auto">
-            🛡️ Supreme Hotel Admin
+            🛡️ Hotel Admin
           </span>
         </div>
       )}
@@ -321,7 +318,7 @@ export function StaffPage({
                 ) : isAdmin ? (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300 shrink-0 flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3 text-emerald-700" />
-                    🛡️ Supreme Hotel Admin
+                    🛡️ Hotel Admin
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-900 border border-blue-200 shrink-0 flex items-center gap-1">
@@ -387,7 +384,7 @@ export function StaffPage({
                   </Button>
                 )}
 
-                {((isSuperadmin && !isOwner && s.isCrmAdmin) || (!isSuperadmin && isHotelAdmin && !isOwner)) && onToggleAdminStatus && (
+                {((isSuperadmin && !isOwner) || (!isSuperadmin && isHotelAdmin && !isOwner)) && onToggleAdminStatus && (
                   <button
                     type="button"
                     onClick={() => {

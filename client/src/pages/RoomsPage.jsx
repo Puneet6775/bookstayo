@@ -38,7 +38,7 @@ export function RoomsPage({
   const [hotelFilter, setHotelFilter] = useState(selectedHotelName || 'ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [viewGrouping, setViewGrouping] = useState('grouped'); // 'grouped' or 'grid'
+  const [viewGrouping, setViewGrouping] = useState('grid'); // 'grouped' or 'grid'
 
   // Stay dates local state
   const todayISO = new Date().toISOString().split('T')[0];

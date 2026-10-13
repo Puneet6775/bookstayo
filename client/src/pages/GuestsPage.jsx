@@ -108,7 +108,7 @@ export function GuestsPage({
                         {guest.name}
                       </h3>
                     </div>
-                    <div className="text-[11px] text-slate-400 font-medium">{guest.id} • {guest.nationality || 'Indian'}</div>
+                    <div className="text-[11px] text-slate-400 font-medium">{guest.id} • {guest.nationality || 'Nationality not recorded'}</div>
                   </div>
                 </div>
                 <Badge variant={guest.tier || 'REGULAR'}>{guest.tier || 'Regular'}</Badge>
@@ -118,7 +118,7 @@ export function GuestsPage({
               <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-xl text-center">
                 <div>
                   <span className="text-[10px] text-slate-400 font-bold uppercase">Stays</span>
-                  <div className="text-sm font-extrabold text-slate-900 mt-0.5">{guest.totalStays || 1}</div>
+                  <div className="text-sm font-extrabold text-slate-900 mt-0.5">{guest.totalStays ?? '—'}</div>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 font-bold uppercase">Total Spent</span>
@@ -126,7 +126,7 @@ export function GuestsPage({
                 </div>
                 <div>
                   <span className="text-[10px] font-bold uppercase text-slate-400">Points</span>
-                  <div className="text-sm font-extrabold text-lime-700 mt-0.5">{guest.loyaltyPoints || 100}</div>
+                  <div className="text-sm font-extrabold text-lime-700 mt-0.5">{guest.loyaltyPoints ?? '—'}</div>
                 </div>
               </div>
 
@@ -142,7 +142,7 @@ export function GuestsPage({
                 </div>
                 <div className="flex items-center gap-2">
                   <Award className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="truncate text-[11px] text-emerald-700 font-semibold">{guest.idDoc || 'Aadhaar Verified'}</span>
+                  <span className="truncate text-[11px] text-slate-500 font-semibold">{guest.idDoc || 'ID document not recorded'}</span>
                 </div>
               </div>
 
@@ -202,7 +202,7 @@ export function GuestsPage({
                 <div>
                   <h3 className="font-extrabold text-base text-slate-900">{activeGuestModal.name}</h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    ID: {activeGuestModal.id} • {activeGuestModal.nationality || 'Indian'}
+                    ID: {activeGuestModal.id} • {activeGuestModal.nationality || 'Nationality not recorded'}
                   </p>
                 </div>
               </div>
@@ -215,7 +215,7 @@ export function GuestsPage({
             <div className="grid grid-cols-3 gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl text-center">
               <div>
                 <span className="text-[10px] font-bold uppercase text-slate-400">Total Stays</span>
-                <div className="text-base font-black text-slate-900 mt-0.5">{activeGuestModal.totalStays || 1} stays</div>
+                <div className="text-base font-black text-slate-900 mt-0.5">{activeGuestModal.totalStays ?? '—'} stays</div>
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase text-slate-400">Lifetime Spent</span>
@@ -223,7 +223,7 @@ export function GuestsPage({
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase text-slate-400">Loyalty Points</span>
-                <div className="text-base font-black text-lime-700 mt-0.5">{activeGuestModal.loyaltyPoints || 100} pts</div>
+                <div className="text-base font-black text-lime-700 mt-0.5">{activeGuestModal.loyaltyPoints ?? '—'} pts</div>
               </div>
             </div>
 
@@ -232,12 +232,12 @@ export function GuestsPage({
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="w-5 h-5 text-emerald-600" />
                 <div>
-                  <div className="text-xs font-bold text-emerald-950">Identity Verified</div>
-                  <div className="text-[11px] text-emerald-700">{activeGuestModal.idDoc || 'Govt Aadhaar / Passport Verified'}</div>
+                  <div className="text-xs font-bold text-slate-800">Identity Document</div>
+                  <div className="text-[11px] text-slate-600">{activeGuestModal.idDoc || 'Not recorded'}</div>
                 </div>
               </div>
-              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">
-                ACTIVE KYC
+              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-600">
+                {activeGuestModal.idDoc ? 'ON FILE' : 'NOT ON FILE'}
               </span>
             </div>
 
@@ -258,7 +258,7 @@ export function GuestsPage({
             <div className="p-3.5 bg-amber-50/60 border border-amber-200/80 rounded-2xl text-xs space-y-1">
               <div className="text-[11px] font-bold uppercase text-amber-800">Guest Stay Preferences & Notes</div>
               <p className="text-slate-700 font-medium">
-                {activeGuestModal.preferences || 'Prefers high floor room, quiet wing, extra bath towels, and express checkout.'}
+                {activeGuestModal.preferences || activeGuestModal.notes || 'No preferences or notes recorded.'}
               </p>
             </div>
 

@@ -239,6 +239,20 @@ export const api = {
   payInvoice: (data) => fetchJson('/invoices/pay', { method: 'POST', body: JSON.stringify(data) }),
   sendInvoiceEmail: (id, email) => fetchJson(`/invoices/${id}/send-email`, { method: 'POST', body: JSON.stringify({ email }) }),
 
+  // Quotations & Proposals
+  getQuotations: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return fetchJson(`/quotations${query ? `?${query}` : ''}`);
+  },
+  getQuotation: (id) => fetchJson(`/quotations/${id}`),
+  getPublicQuotation: (shareKey) => fetchJson(`/quotations/public/${shareKey}`),
+  createQuotation: (data) => fetchJson('/quotations', { method: 'POST', body: JSON.stringify(data) }),
+  updateQuotation: (id, data) => fetchJson(`/quotations/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteQuotation: (id) => fetchJson(`/quotations/${id}`, { method: 'DELETE' }),
+  sendQuotationEmail: (id, data) => fetchJson(`/quotations/${id}/send-email`, { method: 'POST', body: JSON.stringify(data) }),
+  convertQuotationToBooking: (id, data = {}) => fetchJson(`/quotations/${id}/convert-to-booking`, { method: 'POST', body: JSON.stringify(data) }),
+
+
   // Razorpay Gateway
   getRazorpayConfig: () => fetchJson('/payment/config'),
   createRazorpayOrder: (data) => fetchJson('/payment/create-order', { method: 'POST', body: JSON.stringify(data) }),
@@ -283,11 +297,14 @@ export const api = {
     return fetchJson(`/staff${query ? `?${query}` : ''}`);
   },
   createStaff: (data) => fetchJson('/staff', { method: 'POST', body: JSON.stringify(data) }),
+  updateStaff: (id, data) => fetchJson(`/staff/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteStaff: (id) => fetchJson(`/staff/${id}`, { method: 'DELETE' }),
 
   // Audit & Settings
   getAuditLogs: () => fetchJson('/audit-logs'),
   getSettings: () => fetchJson('/settings'),
   updateSettings: (data) => fetchJson('/settings', { method: 'PUT', body: JSON.stringify(data) }),
+  testSmtp: (data) => fetchJson('/email/test-smtp', { method: 'POST', body: JSON.stringify(data) }),
 
   // Reports
   getReportsSummary: (params = {}) => {

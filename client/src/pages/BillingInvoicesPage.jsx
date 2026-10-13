@@ -87,7 +87,7 @@ export function BillingInvoicesPage({
           <h2 className="text-xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2.5">
             <span>Hotel-Wise Billing, Editable Invoices & Payments</span>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-lime-100 text-lime-800 border border-lime-300">
-              Multi-Tenant Active
+              Multi-Property Active
             </span>
           </h2>
           <p className="text-xs text-slate-500">
@@ -105,7 +105,7 @@ export function BillingInvoicesPage({
               onClick={onCreateInvoice}
               className="font-bold shadow-sm shadow-lime-200 text-xs px-3 py-1.5"
             >
-              + Create Invoice
+              Create Invoice
             </Button>
           )}
 
@@ -338,7 +338,7 @@ export function BillingInvoicesPage({
                   <th className="py-3 px-5">Payment ID</th>
                   <th className="py-3 px-4">Order ID</th>
                   <th className="py-3 px-4">Guest</th>
-                  <th className="py-3 px-4">Property / Tenant</th>
+                  <th className="py-3 px-4">Property</th>
                   <th className="py-3 px-4">Amount</th>
                   <th className="py-3 px-4">Method</th>
                   <th className="py-3 px-4">Status</th>
@@ -353,7 +353,6 @@ export function BillingInvoicesPage({
                     <td className="py-3 px-4 font-sans font-bold text-slate-800">{p.guestName}</td>
                     <td className="py-3 px-4 font-sans">
                       <div className="font-semibold text-slate-800">{p.hotelName || (p.hotelId ? `Hotel #${p.hotelId}` : 'All Properties')}</div>
-                      <div className="text-[10px] text-lime-700 font-bold font-mono">{p.tenantId || (p.hotelId ? `HTL-${String(p.hotelId).padStart(3, '0')}` : 'GROUP-OWNER')}</div>
                     </td>
                     <td className="py-3 px-4 font-black text-emerald-600">₹{p.amount?.toLocaleString('en-IN')}</td>
                     <td className="py-3 px-4 font-sans font-medium text-slate-600">{p.method || 'Online'}</td>

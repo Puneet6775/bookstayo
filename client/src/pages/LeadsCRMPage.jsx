@@ -4,18 +4,108 @@ import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Tabs } from '../components/common/Tabs';
 import { Select } from '../components/common/Select';
-import { Plus, Search, CheckCircle, Calendar, Sparkles } from 'lucide-react';
+import { Plus, Search, CheckCircle, Calendar, Sparkles, FileSpreadsheet } from 'lucide-react';
 import { ContactActions } from '../components/common/ContactActions';
 import { extractPhone } from '../utils/contact';
+import { showToast } from '../components/common/Toast';
+
+export function normalizeDateForInput(dateStr) {
+  if (!dateStr || dateStr === 'Completed') return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
+  if (/today/i.test(dateStr)) {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+  const parsed = new Date(dateStr);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+  }
+  return '';
+}
+
+export function normalizeTimeForInput(timeStr) {
+  if (!timeStr) return '';
+  if (/^\d{2}:\d{2}$/.test(timeStr)) return timeStr;
+  const match = timeStr.match(/(\d{1,2}):?(\d{2})?\s*(AM|PM)?/i);
+  if (match) {
+    let hours = parseInt(match[1], 10);
+    const minutes = match[2] ? match[2] : '00';
+    const ampm = match[3]?.toUpperCase();
+    if (ampm === 'PM' && hours < 12) hours += 12;
+    if (ampm === 'AM' && hours === 12) hours = 0;
+    return `${String(hours).padStart(2, '0')}:${minutes}`;
+  }
+  return '';
+}
 
 export function LeadsCRMPage({
   leadsFunnel = {},
+  staff = [],
+  initialSearch = '',
   onOpenNewLead,
   onUpdateLeadStatus,
-  onConvertLeadToBooking
+  onUpdateLead,
+  onConvertLeadToBooking,
+  onCreateQuotationFromLead
 }) {
   const [activeStage, setActiveStage] = useState('ALL');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch || '');
+  const [followUpDrafts, setFollowUpDrafts] = useState({});
+  const [remarksDrafts, setRemarksDrafts] = useState({});
+  const [showHistory, setShowHistory] = useState({});
+  const [savingFollowUp, setSavingFollowUp] = useState({});
+
+  React.useEffect(() => {
+    if (initialSearch !== undefined && initialSearch !== null) {
+      setSearch(initialSearch);
+    }
+  }, [initialSearch]);
+
+  const defaultStaffList = [
+    { value: 'Anjali Gupta', label: 'Anjali Gupta', subtext: 'Sales & Revenue Manager' },
+    { value: 'Arjun Patel', label: 'Arjun Patel', subtext: 'General Manager' },
+    { value: 'Rohan Nair', label: 'Rohan Nair', subtext: 'Front Desk Supervisor' },
+    { value: 'Sunita M.', label: 'Sunita M.', subtext: 'Senior Guest Relations' },
+    { value: 'Priya Sharma', label: 'Priya Sharma', subtext: 'Reservations Executive' }
+  ];
+
+  const staffOptions = (staff && staff.length > 0)
+    ? staff.map(s => ({ value: s.name, label: s.name, subtext: s.role || s.department || 'Staff member' }))
+    : defaultStaffList;
+
+  const handleSaveFollowUp = async (lead) => {
+    const defaultDate = normalizeDateForInput(lead.followUpDate) || new Date().toISOString().slice(0, 10);
+    const defaultTime = normalizeTimeForInput(lead.followUpTime) || '17:00';
+    const date = followUpDrafts[lead.id]?.date ?? defaultDate;
+    const time = followUpDrafts[lead.id]?.time ?? defaultTime;
+
+    if (!date || !time) {
+      showToast.error('Please pick both date and time for the follow-up reminder.', 'Date & Time Required');
+      return;
+    }
+
+    const localDateTime = new Date(`${date}T${time}:00`);
+    const followUpAt = !Number.isNaN(localDateTime.getTime()) ? localDateTime.toISOString() : null;
+
+    setSavingFollowUp(prev => ({ ...prev, [lead.id]: true }));
+    try {
+      if (onUpdateLead) {
+        await onUpdateLead(lead.id, {
+          followUpDate: date,
+          followUpTime: time,
+          followUpAt
+        });
+        showToast.success(
+          `Follow-up scheduled for ${date} at ${time}. Assigned salesperson (${lead.salesperson || 'Staff'}) and admin will receive real-time notification!`,
+          'Follow-up Reminder Set'
+        );
+      }
+    } catch (err) {
+      showToast.error(err.message || 'Failed to update follow-up', 'Error');
+    } finally {
+      setSavingFollowUp(prev => ({ ...prev, [lead.id]: false }));
+    }
+  };
 
   const items = leadsFunnel.items || [];
 
@@ -59,7 +149,7 @@ export function LeadsCRMPage({
           </p>
         </div>
         <Button variant="primary" icon={Plus} onClick={onOpenNewLead} className="w-full sm:w-auto">
-          + New Group Enquiry
+          New Group Enquiry
         </Button>
       </div>
 
@@ -146,7 +236,11 @@ export function LeadsCRMPage({
             {filtered.map((lead) => (
               <div
                 key={lead.id}
-                className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-card transition-all space-y-3 flex flex-col justify-between text-left"
+                onClick={(event) => {
+                  if (event.target.closest('button, input, textarea, select')) return;
+                  setShowHistory(prev => ({ ...prev, [lead.id]: true }));
+                }}
+                className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-card transition-all space-y-3 flex flex-col justify-between text-left cursor-pointer"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -178,6 +272,28 @@ export function LeadsCRMPage({
                     </div>
                   </div>
 
+                  <div className="space-y-1.5">
+                    <label className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Lead owner</label>
+                    <Select
+                      size="sm"
+                      value={lead.salesperson}
+                      onChange={(owner) => {
+                        if (onUpdateLead) {
+                          onUpdateLead(lead.id, { salesperson: owner });
+                          showToast.success(`Assigned to ${owner}`, 'Lead Owner Updated');
+                        }
+                      }}
+                      options={(() => {
+                        const opts = [...staffOptions];
+                        if (lead.salesperson && !opts.some(o => o.value === lead.salesperson)) {
+                          opts.unshift({ value: lead.salesperson, label: lead.salesperson, subtext: 'Current Assigned Staff' });
+                        }
+                        return opts;
+                      })()}
+                      searchable
+                    />
+                  </div>
+
                   <ContactActions
                     name={lead.clientName}
                     phone={lead.phone || extractPhone(lead.contact)}
@@ -190,14 +306,26 @@ export function LeadsCRMPage({
 
                 <div className="space-y-2 pt-2 border-t border-slate-100">
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-                    <span className="text-[11px] text-slate-400 shrink-0">
-                      Follow-up: <b>{lead.followUpDate}</b>
-                    </span>
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Next follow-up</span>
+                      <span className="text-[11px] font-semibold text-slate-700 truncate block">
+                        {lead.followUpDate ? (
+                          <span>📅 {lead.followUpDate} at {lead.followUpTime || '17:00'}</span>
+                        ) : (
+                          <span className="text-slate-400">Not scheduled</span>
+                        )}
+                      </span>
+                    </div>
                     <div className="w-full sm:w-44">
                       <Select
                         size="sm"
                         value={lead.status}
-                        onChange={(val) => onUpdateLeadStatus && onUpdateLeadStatus(lead.id, val)}
+                        onChange={(val) => {
+                          if (onUpdateLeadStatus) {
+                            onUpdateLeadStatus(lead.id, val);
+                            showToast.success(`Status changed to "${val}"`, 'Status Updated');
+                          }
+                        }}
                         options={[
                           { value: "New Enquiry", label: "New Enquiry", badge: "NEW" },
                           { value: "Contacted", label: "Contacted" },
@@ -208,16 +336,118 @@ export function LeadsCRMPage({
                     </div>
                   </div>
 
-                  {lead.status !== 'Booking Converted' && onConvertLeadToBooking && (
-                    <button
-                      type="button"
-                      onClick={() => onConvertLeadToBooking(lead)}
-                      className="w-full py-1.5 px-3 bg-lime-50 hover:bg-lime-100 text-lime-800 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 border border-lime-200/80 cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-lime-700" />
-                      <span>Convert to Live Stay / Reservation</span>
-                    </button>
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2 border border-slate-200/80">
+                    <div>
+                      <label className="block text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Date</label>
+                      <input
+                        type="date"
+                        aria-label={`Follow-up date for ${lead.clientName}`}
+                        value={followUpDrafts[lead.id]?.date ?? (normalizeDateForInput(lead.followUpDate) || '')}
+                        onChange={e => setFollowUpDrafts(prev => ({
+                          ...prev,
+                          [lead.id]: {
+                            ...prev[lead.id],
+                            date: e.target.value,
+                            time: prev[lead.id]?.time ?? (normalizeTimeForInput(lead.followUpTime) || '17:00')
+                          }
+                        }))}
+                        className="w-full px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-lime-500/20"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] font-bold text-slate-500 uppercase tracking-wider mb-0.5">Time</label>
+                      <input
+                        type="time"
+                        aria-label={`Follow-up time for ${lead.clientName}`}
+                        value={followUpDrafts[lead.id]?.time ?? (normalizeTimeForInput(lead.followUpTime) || '17:00')}
+                        onChange={e => setFollowUpDrafts(prev => ({
+                          ...prev,
+                          [lead.id]: {
+                            ...prev[lead.id],
+                            date: prev[lead.id]?.date ?? (normalizeDateForInput(lead.followUpDate) || new Date().toISOString().slice(0, 10)),
+                            time: e.target.value
+                          }
+                        }))}
+                        className="w-full px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-lime-500/20"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={savingFollowUp[lead.id]}
+                    onClick={() => handleSaveFollowUp(lead)}
+                    className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-[11px] font-bold text-white transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-lime-400" />
+                    <span>{savingFollowUp[lead.id] ? 'Saving follow-up...' : 'Save Follow-Up Reminder'}</span>
+                  </button>
+
+                  <textarea
+                    value={remarksDrafts[lead.id] ?? lead.remarks ?? ''}
+                    onChange={(event) => setRemarksDrafts(prev => ({ ...prev, [lead.id]: event.target.value }))}
+                    placeholder="Add lead remarks / action notes"
+                    rows="2"
+                    className="w-full px-2 py-1.5 text-[10px] border border-slate-200 rounded-lg bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-lime-500/20 resize-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={!onUpdateLead}
+                    onClick={() => {
+                      const remarks = remarksDrafts[lead.id] ?? lead.remarks ?? '';
+                      if (onUpdateLead) onUpdateLead(lead.id, { remarks });
+                    }}
+                    className="w-full py-1.5 rounded-xl bg-lime-600 text-[11px] font-bold text-white transition hover:bg-lime-700 disabled:opacity-50"
+                  >
+                    Save remarks & notes
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowHistory(prev => ({ ...prev, [lead.id]: !prev[lead.id] }))}
+                    className="w-full py-1.5 rounded-xl border border-slate-200 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    {showHistory[lead.id] ? 'Hide lead history' : 'View lead history'}
+                  </button>
+                  {showHistory[lead.id] && (
+                    <div className="max-h-40 overflow-auto rounded-xl bg-slate-50 p-3 space-y-2">
+                      {(lead.history || []).slice().reverse().map((entry, index) => (
+                        <div key={`${entry.changedAt}-${index}`} className="border-b border-slate-200 pb-2 last:border-none">
+                          <div className="flex justify-between text-[10px] text-slate-500">
+                            <span className="font-bold text-slate-700">{entry.action}</span>
+                            <span>{new Date(entry.changedAt).toLocaleString('en-IN')}</span>
+                          </div>
+                          <p className="mt-1 text-[10px] text-slate-500">By {entry.changedBy}</p>
+                          {entry.previousValue && <p className="text-[10px] text-slate-400">Previous: {entry.previousValue}</p>}
+                          {entry.newValue && <p className="text-[10px] text-slate-400">New: {entry.newValue}</p>}
+                        </div>
+                      ))}
+                      {(lead.history || []).length === 0 && <p className="text-[11px] text-slate-400">No history recorded yet.</p>}
+                    </div>
                   )}
+
+                  <div className="flex flex-col gap-1.5">
+                    {onCreateQuotationFromLead && (
+                      <button
+                        type="button"
+                        onClick={() => onCreateQuotationFromLead(lead)}
+                        className="w-full py-1.5 px-3 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border border-slate-200/90 shadow-2xs cursor-pointer"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-lime-600" />
+                        <span>Generate Hotel Quotation / Proposal</span>
+                      </button>
+                    )}
+
+                    {lead.status !== 'Booking Converted' && onConvertLeadToBooking && (
+                      <button
+                        type="button"
+                        onClick={() => onConvertLeadToBooking(lead)}
+                        className="w-full py-1.5 px-3 bg-lime-50 hover:bg-lime-100 text-lime-800 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 border border-lime-200/80 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-lime-700" />
+                        <span>Convert to Live Stay / Reservation</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}

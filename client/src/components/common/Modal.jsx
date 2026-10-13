@@ -7,6 +7,7 @@ export function Modal({
   title,
   subtitle,
   children,
+  footer,
   maxWidth = 'max-w-2xl',
   showClose = true
 }) {
@@ -36,10 +37,10 @@ export function Modal({
 
       {/* Modal Dialog */}
       <div
-        className={`relative bg-white rounded-3xl shadow-modal border border-slate-100 w-full ${maxWidth} z-10 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200 print:static print:w-full print:max-w-none print:shadow-none print:border-none print:rounded-none print:overflow-visible print:transform-none`}
+        className={`relative bg-white rounded-3xl shadow-modal border border-slate-100 w-full ${maxWidth} max-h-[92vh] flex flex-col z-10 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200 print:static print:w-full print:max-w-none print:shadow-none print:border-none print:rounded-none print:overflow-visible print:transform-none`}
       >
         {(title || showClose) && (
-          <div className="p-6 pb-4 border-b border-slate-100 flex items-center justify-between print:hidden">
+          <div className="p-5 px-6 border-b border-slate-100 flex items-center justify-between print:hidden shrink-0">
             <div>
               {title && <h2 className="text-xl font-bold text-slate-800">{title}</h2>}
               {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
@@ -54,9 +55,14 @@ export function Modal({
             )}
           </div>
         )}
-        <div className="p-6 max-h-[80vh] overflow-y-auto custom-scrollbar overscroll-contain print:p-0 print:max-h-none print:overflow-visible">
+        <div className="p-6 overflow-y-auto flex-1 min-h-0 custom-scrollbar overscroll-contain print:p-0 print:max-h-none print:overflow-visible">
           {children}
         </div>
+        {footer && (
+          <div className="p-4 px-6 border-t border-slate-200/90 bg-slate-50/95 flex items-center justify-between print:hidden shrink-0 shadow-[0_-4px_12px_rgba(0,0,0,0.03)] z-20">
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -16,6 +16,8 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.9.4",
     "nodemailer": "^10.0.3",
-    "razorpay": "^2.9.8"
+    "razorpay": "^2.9.8",
+    "socket.io": "^4.8.1",
+    "stayflow-hotel-booking-crm": "file:.."
   }
 }

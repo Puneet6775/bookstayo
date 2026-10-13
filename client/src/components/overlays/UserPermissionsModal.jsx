@@ -70,6 +70,16 @@ const PERMISSION_GROUPS = [
     ]
   },
   {
+    name: 'Quotations & Proposals',
+    perms: [
+      { id: 'quotations.view', label: 'View Quotations', desc: 'Can browse hotel quotations & proposals' },
+      { id: 'quotations.create', label: 'Create Quotations', desc: 'Can create custom proposals with live booking API rates' },
+      { id: 'quotations.edit', label: 'Edit Quotations', desc: 'Can fully customize line items, pricing, discounts, taxes & terms' },
+      { id: 'quotations.share', label: 'Share Quotations', desc: 'Can share quotation via WhatsApp, Public Link, Email & PDF' },
+      { id: 'quotations.delete', label: 'Delete Quotations', desc: 'Can delete or archive hotel quotations' }
+    ]
+  },
+  {
     name: 'Rates, Pricing & Reports',
     perms: [
       { id: 'rates.view', label: 'View Pricing & Rules', desc: 'Can view rate calendar and coupons' },
@@ -92,6 +102,7 @@ const PRESET_MAPPINGS = {
   frontdesk: [
     'dashboard.view', 'bookings.view', 'bookings.create', 'bookings.edit',
     'rooms.view', 'guests.view', 'guests.create', 'guests.edit',
+    'quotations.view', 'quotations.create', 'quotations.edit', 'quotations.share',
     'billing.view', 'invoices.create', 'invoices.edit', 'invoices.pay',
     'communications.view', 'communications.send'
   ],
@@ -101,11 +112,13 @@ const PRESET_MAPPINGS = {
   ],
   billing: [
     'dashboard.view', 'bookings.view', 'billing.view', 'invoices.create',
-    'invoices.edit', 'invoices.pay', 'reports.view'
+    'invoices.edit', 'invoices.pay', 'reports.view',
+    'quotations.view', 'quotations.create', 'quotations.edit', 'quotations.share'
   ],
   sales: [
     'dashboard.view', 'guests.view', 'guests.create', 'guests.edit',
-    'leads.view', 'leads.create', 'leads.edit', 'communications.view', 'communications.send'
+    'leads.view', 'leads.create', 'leads.edit', 'communications.view', 'communications.send',
+    'quotations.view', 'quotations.create', 'quotations.edit', 'quotations.share', 'quotations.delete'
   ]
 };
 
@@ -326,7 +339,7 @@ export function UserPermissionsModal({
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Assigned Property (Tenant)</label>
+              <label className="block text-[11px] font-semibold text-slate-500 mb-1">Assigned Property</label>
               {user?.isOwner ? (
                 <div className="text-xs font-medium text-slate-600 p-2 bg-slate-100 rounded-xl border border-slate-200">
                   All Properties (Group Owner)
