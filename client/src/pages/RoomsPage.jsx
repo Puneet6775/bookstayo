@@ -32,7 +32,10 @@ export function RoomsPage({
   onUpdateStayDates,
   onSelectRoom,
   onBookRoom,
-  onUpdateRoomStatus
+  onUpdateRoomStatus,
+  canManageInventory = false,
+  onToggleSoldOut,
+  onSaveInventory
 }) {
   // Active hotel filter: defaults to selectedHotelName or 'ALL'
   const [hotelFilter, setHotelFilter] = useState(selectedHotelName || 'ALL');
@@ -212,7 +215,7 @@ export function RoomsPage({
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Live inventory, occupancy, stay date rates, and 1-click reservations across all BookStayo properties
+            Live inventory for every room type. Sold Out closes that type on the booking site immediately.
           </p>
         </div>
 
@@ -571,6 +574,9 @@ export function RoomsPage({
                       stayDates={{ checkIn: inDate, checkOut: outDate, nights: currentNights }}
                       onSelectRoom={onSelectRoom}
                       onBookRoom={onBookRoom}
+                      canManageInventory={canManageInventory}
+                      onToggleSoldOut={onToggleSoldOut}
+                      onSaveInventory={onSaveInventory}
                     />
                   ))}
                 </div>
@@ -589,6 +595,9 @@ export function RoomsPage({
               stayDates={{ checkIn: inDate, checkOut: outDate, nights: currentNights }}
               onSelectRoom={onSelectRoom}
               onBookRoom={onBookRoom}
+              canManageInventory={canManageInventory}
+              onToggleSoldOut={onToggleSoldOut}
+              onSaveInventory={onSaveInventory}
             />
           ))}
         </div>
@@ -598,7 +607,7 @@ export function RoomsPage({
 }
 
 // ─── Individual Room Card Component ──────────────────────────────────────────
-function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom }) {
+function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canManageInventory, onToggleSoldOut, onSaveInventory }) {
   const pricePerNight = Number(room.basePrice || 0);
   const taxRate = room.taxRate ?? (pricePerNight > 7500 ? 18 : 12);
   const taxPerNight = room.taxAmount != null ? Number(room.taxAmount) : Math.round(pricePerNight * (taxRate / 100));
@@ -663,7 +672,7 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom }) {
           <div className="flex items-center justify-between font-bold">
             <span className="flex items-center gap-1">
               {isAvailable ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : <AlertCircle className="w-3.5 h-3.5 text-rose-600" />}
-              {isAvailable ? `${availableCount} Available` : 'Sold Out for Dates'}
+              {room.soldOut || !isAvailable ? 'Sold Out' : `${availableCount} Available`}
             </span>
             <span className="text-[10px] uppercase tracking-wide opacity-80">
               {nights}N Stay
@@ -736,6 +745,23 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom }) {
           </div>
         )}
 
+        {canManageInventory && (
+          <div onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => onToggleSoldOut && onToggleSoldOut(room)}
+              className={`w-full py-2 rounded-xl text-xs font-black transition-all ${
+                room.soldOutManual
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-rose-600 hover:bg-rose-700 text-white'
+              }`}
+            >
+              {room.soldOutManual ? 'Open' : 'Sold Out'}
+            </button>
+            <RoomInventoryBox room={room} onSave={onSaveInventory} />
+          </div>
+        )}
+
         {/* Action Buttons */}
         <div className="pt-2 mt-auto grid grid-cols-2 gap-2" onClick={(e) => e.stopPropagation()}>
           <button
@@ -768,5 +794,75 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function RoomInventoryBox({ room, onSave }) {
+  const [total, setTotal] = useState(String(room.quantity ?? 0));
+  const [available, setAvailable] = useState(String(room.openAvailable ?? room.available ?? 0));
+  const [blocked, setBlocked] = useState(String(room.blocked ?? 0));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setTotal(String(room.quantity ?? 0));
+    setAvailable(String(room.openAvailable ?? room.available ?? 0));
+    setBlocked(String(room.blocked ?? 0));
+  }, [room.number, room.quantity, room.openAvailable, room.available, room.blocked]);
+
+  const totalN = Number(total);
+  const availableN = Number(available);
+  const blockedN = Number(blocked);
+  const countsOk = Number.isInteger(totalN) && Number.isInteger(availableN) && Number.isInteger(blockedN)
+    && totalN >= 0 && availableN >= 0 && blockedN >= 0
+    && availableN + blockedN <= totalN;
+  const booked = countsOk ? totalN - availableN - blockedN : 0;
+
+  const save = async (event) => {
+    event.preventDefault();
+    if (!countsOk || !onSave) {
+      setError('Available + blocked cannot be more than total rooms');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(room, { totalRooms: totalN, availableRooms: availableN, blockedRooms: blockedN });
+    } catch (err) {
+      setError(err.message || 'Could not save inventory');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="mt-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+      <div className="grid grid-cols-4 gap-1.5">
+        <label className="block">
+          <span className="block text-[9px] font-bold uppercase tracking-wide text-slate-400">Total</span>
+          <input type="number" min="0" step="1" value={total} onChange={(e) => setTotal(e.target.value)} className="mt-0.5 w-full px-1.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500/20" />
+        </label>
+        <div>
+          <span className="block text-[9px] font-bold uppercase tracking-wide text-slate-400">Booked</span>
+          <div className="mt-0.5 px-1.5 py-1 text-xs font-black text-slate-900 bg-white border border-slate-200 rounded-lg">{booked}</div>
+        </div>
+        <label className="block">
+          <span className="block text-[9px] font-bold uppercase tracking-wide text-slate-400">Available</span>
+          <input type="number" min="0" step="1" value={available} onChange={(e) => setAvailable(e.target.value)} className="mt-0.5 w-full px-1.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500/20" />
+        </label>
+        <label className="block">
+          <span className="block text-[9px] font-bold uppercase tracking-wide text-slate-400">Blocked</span>
+          <input type="number" min="0" step="1" value={blocked} onChange={(e) => setBlocked(e.target.value)} className="mt-0.5 w-full px-1.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500/20" />
+        </label>
+      </div>
+      {room.soldOutManual && (
+        <p className="text-[10px] font-semibold text-rose-700">Closed on the booking site. Open puts these rooms back on sale.</p>
+      )}
+      {!countsOk && <p className="text-[10px] font-semibold text-rose-600">Use whole numbers. Available + blocked must fit inside total.</p>}
+      {error && <p className="text-[10px] font-semibold text-rose-600">{error}</p>}
+      <button type="submit" disabled={saving || !countsOk} className="w-full py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold disabled:opacity-50">
+        {saving ? 'Saving...' : 'Save inventory'}
+      </button>
+    </form>
   );
 }

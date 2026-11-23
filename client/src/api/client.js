@@ -199,6 +199,8 @@ export const api = {
   },
   getRoom: (number) => fetchJson(`/rooms/${number}`),
   updateRoom: (number, data) => fetchJson(`/rooms/${number}`, { method: 'PUT', body: JSON.stringify(data) }),
+  updateRoomControl: (data) => fetchJson('/room-controls', { method: 'PUT', body: JSON.stringify(data) }),
+  createOtaBooking: (data) => fetchJson('/ota-bookings', { method: 'POST', body: JSON.stringify(data) }),
 
   // Guests & CRM
   getGuests: (params = {}) => {

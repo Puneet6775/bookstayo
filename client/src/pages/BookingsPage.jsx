@@ -12,6 +12,7 @@ export function BookingsPage({
   bookings = [],
   hotels = [],
   onOpenNewBooking,
+  onOpenOtaBooking,
   onSelectBooking,
   onCancelBooking
 }) {
@@ -55,9 +56,16 @@ export function BookingsPage({
           <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Booking Management</h2>
           <p className="text-xs text-slate-500">Reservations mapped to hotel inventory, live availability, and room types</p>
         </div>
-        <Button variant="primary" icon={Plus} onClick={onOpenNewBooking}>
-          Create New Booking
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {onOpenOtaBooking && (
+            <Button variant="outline" onClick={onOpenOtaBooking}>
+              Add MMT / Goibibo Booking
+            </Button>
+          )}
+          <Button variant="primary" icon={Plus} onClick={onOpenNewBooking}>
+            Create New Booking
+          </Button>
+        </div>
       </div>
 
       {/* Main Table Card */}
@@ -91,7 +99,9 @@ export function BookingsPage({
                 { value: 'Walk-in', label: 'Walk-in' },
                 { value: 'WhatsApp', label: 'WhatsApp' },
                 { value: 'Corporate', label: 'Corporate' },
-                { value: 'BookStayo', label: 'BookStayo' }
+                { value: 'BookStayo', label: 'BookStayo' },
+                { value: 'MakeMyTrip', label: 'MakeMyTrip' },
+                { value: 'Goibibo', label: 'Goibibo' }
               ]}
             />
 
@@ -171,7 +181,11 @@ export function BookingsPage({
                     <span className="font-bold text-slate-800">
                       {b.roomNumber && b.roomNumber !== 'Unassigned' ? `Room ${b.roomNumber}` : 'Unassigned'}
                     </span>
-                    <div className="text-[10px] text-slate-400">{b.roomType || 'Unspecified'}</div>
+                    <div className="text-[10px] text-slate-400">
+                      {b.roomType || 'Unspecified'}
+                      {Number(b.quantity) > 1 ? ` · ${b.quantity} rooms` : ''}
+                      {b.otaRef ? ` · ${b.otaRef}` : ''}
+                    </div>
                   </td>
                   <td className="py-3.5 px-4 text-slate-600">
                     <div className="font-semibold text-slate-800">{b.checkIn} → {b.checkOut}</div>

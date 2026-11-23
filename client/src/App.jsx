@@ -35,6 +35,7 @@ import { GlobalSearchOverlay } from './components/overlays/GlobalSearchOverlay';
 import { NotificationPanel } from './components/overlays/NotificationPanel';
 import { RoomDrawer } from './components/overlays/RoomDrawer';
 import { NewBookingModal } from './components/overlays/NewBookingModal';
+import { OtaBookingModal } from './components/overlays/OtaBookingModal';
 import { CheckInOutModal } from './components/overlays/CheckInOutModal';
 import { QuickFolioModal } from './components/overlays/QuickFolioModal';
 import { NewLeadModal } from './components/overlays/NewLeadModal';
@@ -63,6 +64,8 @@ export default function App() {
     const admin = authStorage.getAdmin();
     return (token && admin) ? admin : null;
   });
+
+  const isSuperadmin = String(adminUser?.role || '').toLowerCase().replace(/\s+/g, '') === 'superadmin' || Boolean(adminUser?.isOwner);
 
   useEffect(() => {
     if (!adminUser) return undefined;
@@ -210,6 +213,7 @@ export default function App() {
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [roomDrawerOpen, setRoomDrawerOpen] = useState(false);
   const [newBookingOpen, setNewBookingOpen] = useState(false);
+  const [otaBookingOpen, setOtaBookingOpen] = useState(false);
   const [preselectedRoomForBooking, setPreselectedRoomForBooking] = useState(null);
   const [preselectedGuestForBooking, setPreselectedGuestForBooking] = useState(null);
   const [preselectedHotelForBooking, setPreselectedHotelForBooking] = useState(null);
@@ -253,7 +257,6 @@ export default function App() {
     return { checkIn: today, checkOut: checkout, nights: 2 };
   });
 
-  const isSuperadmin = String(adminUser?.role || '').toLowerCase().replace(/\s+/g, '') === 'superadmin' || Boolean(adminUser?.isOwner);
   const activeHotelFilter = isSuperadmin
     ? (selectedHotelId !== 'ALL' ? selectedHotelId : undefined)
     : (adminUser?.hotelId ? String(adminUser.hotelId) : undefined);
@@ -277,7 +280,11 @@ export default function App() {
       checkout: stayDates.checkOut,
       ...(activeHotelFilter ? { hotelId: activeHotelFilter } : {})
     }),
-    enabled: !!adminUser && (currentModule === 'rooms' || currentModule === 'calendar' || currentModule === 'frontdesk' || currentModule === 'housekeeping' || newBookingOpen),
+    enabled: !!adminUser && (
+      currentModule === 'rooms' || currentModule === 'calendar' || currentModule === 'frontdesk'
+      || currentModule === 'housekeeping' || currentModule === 'rates' || currentModule === 'reservations'
+      || newBookingOpen || otaBookingOpen
+    ),
     staleTime: 20000
   });
 
@@ -489,6 +496,34 @@ export default function App() {
     onSuccess: () => {
       invalidateAll();
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
+    }
+  });
+
+  const saveRoomControlMutation = useMutation({
+    mutationFn: api.updateRoomControl,
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['rooms'] });
+      queryClient.invalidateQueries({ queryKey: ['hotels'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+      if (variables?.weekdayRate != null) {
+        showToast.success('Rates saved. The booking site picks them up within a minute.');
+      } else if (variables?.soldOut != null && variables?.totalRooms == null) {
+        showToast.success(variables.soldOut ? 'Room type marked Sold Out.' : 'Room type is open again.');
+      } else {
+        showToast.success('Inventory saved.');
+      }
+    },
+    onError: (err) => {
+      showToast.error(err.message || 'Could not save the room update');
+    }
+  });
+
+  const createOtaBookingMutation = useMutation({
+    mutationFn: api.createOtaBooking,
+    onSuccess: () => {
+      invalidateAll();
+      setOtaBookingOpen(false);
+      showToast.success('Booking added. Those rooms are now off BookStayo inventory.');
     }
   });
 
@@ -994,7 +1029,15 @@ export default function App() {
       floor: hotel.name,
       basePrice: type.price || (hotel.basePrice > 0 ? hotel.basePrice : 2500),
       quantity: Math.max(1, Number(type.quantity) || 1),
-      status: 'Available',
+      available: type.available != null ? Number(type.available) : Math.max(1, Number(type.quantity) || 1),
+      openAvailable: type.available != null ? Number(type.available) : Math.max(1, Number(type.quantity) || 1),
+      blocked: Number(type.blocked) || 0,
+      booked: Number(type.booked) || 0,
+      soldOut: Boolean(type.soldOut),
+      soldOutManual: Boolean(type.soldOut),
+      weekdayRate: type.weekdayRate ?? null,
+      weekendRate: type.weekendRate ?? null,
+      status: type.soldOut ? 'Sold Out' : 'Available',
       cleanliness: 'Clean',
       images: (type.images && type.images.length) ? type.images : (hotel.gallery || []),
       address: hotel.address,
@@ -1208,6 +1251,7 @@ export default function App() {
                 bookings={currentBookings}
                 hotels={currentHotels}
                 onOpenNewBooking={() => { setPreselectedRoomForBooking(null); setNewBookingOpen(true); }}
+                onOpenOtaBooking={hasPermission(adminUser, 'bookings.create') ? () => setOtaBookingOpen(true) : null}
                 onSelectBooking={handleOpenBookingDetails}
                 onCancelBooking={(id) => cancelBookingMutation.mutate(id)}
               />
@@ -1289,6 +1333,23 @@ export default function App() {
                   setNewBookingOpen(true);
                 }}
                 onUpdateRoomStatus={(number, status) => updateHousekeepingMutation.mutate({ number, data: { status } })}
+                canManageInventory={hasPermission(adminUser, 'rooms.edit')}
+                onToggleSoldOut={(room) => saveRoomControlMutation.mutateAsync({
+                  hotelId: room.hotelId,
+                  hotelName: room.hotelName,
+                  optionValueId: room.optionValueId,
+                  roomType: room.type,
+                  roomNumber: room.number,
+                  soldOut: !room.soldOutManual
+                })}
+                onSaveInventory={(room, values) => saveRoomControlMutation.mutateAsync({
+                  hotelId: room.hotelId,
+                  hotelName: room.hotelName,
+                  optionValueId: room.optionValueId,
+                  roomType: room.type,
+                  roomNumber: room.number,
+                  ...values
+                })}
               />
             )
           )}
@@ -1394,6 +1455,16 @@ export default function App() {
             ) : (
               <RatesPage
                 ratesData={ratesData}
+                rooms={currentRooms}
+                canEditRates={hasPermission(adminUser, 'rates.edit')}
+                onSaveRates={(room, rates) => saveRoomControlMutation.mutateAsync({
+                  hotelId: room.hotelId,
+                  hotelName: room.hotelName,
+                  optionValueId: room.optionValueId,
+                  roomType: room.type,
+                  roomNumber: room.number,
+                  ...rates
+                })}
                 onAddCoupon={(c) => api.createCoupon(c).then(() => queryClient.invalidateQueries({ queryKey: ['rates'] }))}
               />
             )
@@ -1596,6 +1667,16 @@ export default function App() {
       />
 
       {/* 6. New Booking Wizard Modal */}
+      <OtaBookingModal
+        isOpen={otaBookingOpen}
+        onClose={() => setOtaBookingOpen(false)}
+        onSubmit={(data) => createOtaBookingMutation.mutateAsync(data)}
+        rooms={currentRooms}
+        hotels={currentHotels}
+        currentUser={adminUser}
+        isSuperadmin={isSuperadmin}
+      />
+
       <NewBookingModal
         isOpen={newBookingOpen}
         onClose={() => {

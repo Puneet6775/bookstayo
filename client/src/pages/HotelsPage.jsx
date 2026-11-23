@@ -168,9 +168,13 @@ function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
           {(hotel.roomTypes || []).slice(0, 4).map((type) => (
             <span
               key={type.optionValueId || type.name}
-              className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-lime-50 text-lime-800 border border-lime-100 flex items-center gap-1"
+              className={`px-2 py-0.5 text-[10px] font-semibold rounded-full flex items-center gap-1 ${
+                type.soldOut
+                  ? 'bg-rose-50 text-rose-800 border border-rose-100'
+                  : 'bg-lime-50 text-lime-800 border border-lime-100'
+              }`}
             >
-              <span>{type.name}</span>
+              <span>{type.soldOut ? `${type.name} · Sold Out` : type.name}</span>
               <span className="text-slate-500 font-mono text-[9px]">
                 ₹{Number(type.totalPrice || type.price).toLocaleString('en-IN')}
               </span>

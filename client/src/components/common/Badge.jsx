@@ -30,6 +30,7 @@ const BADGE_VARIANTS = {
   'INSPECTED': 'bg-emerald-100 text-emerald-800 border-emerald-300',
   'OCCUPIED': 'bg-blue-100 text-blue-800 border-blue-200 font-semibold',
   'AVAILABLE': 'bg-lime-100 text-lime-800 border-lime-200 font-semibold',
+  'SOLD OUT': 'bg-rose-100 text-rose-800 border-rose-200 font-bold',
   'RESERVED': 'bg-amber-100 text-amber-800 border-amber-200',
   'MAINTENANCE': 'bg-rose-100 text-rose-800 border-rose-200',
 

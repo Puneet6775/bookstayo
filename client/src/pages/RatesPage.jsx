@@ -1,11 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card } from '../components/common/Card';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Select } from '../components/common/Select';
-import { Plus, Percent, Tag, TrendingUp, AlertCircle } from 'lucide-react';
+import { Plus, Tag, TrendingUp } from 'lucide-react';
 
-export function RatesPage({ ratesData = { rates: [], coupons: [] }, onAddCoupon }) {
+export function RatesPage({
+  ratesData = { rates: [], coupons: [] },
+  onAddCoupon,
+  rooms = [],
+  canEditRates = false,
+  onSaveRates
+}) {
   const rates = ratesData.rates || [];
   const coupons = ratesData.coupons || [];
 
@@ -35,9 +41,29 @@ export function RatesPage({ ratesData = { rates: [], coupons: [] }, onAddCoupon 
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Rate Management & Dynamic Yield Pricing</h2>
-          <p className="text-xs text-slate-500">Configure seasonal rules, weekend multipliers, dynamic surge, and promotional coupon codes</p>
+          <p className="text-xs text-slate-500">Weekday is Monday–Thursday. Weekend is Friday, Saturday, and Sunday. A saved rate shows on the booking site within a minute.</p>
         </div>
       </div>
+
+      <Card
+        title="Weekday & Weekend Rates"
+        subtitle="Set a separate rate for each room type"
+      >
+        {rooms.length === 0 ? (
+          <p className="text-sm text-slate-400 py-6 text-center">Room types appear here once the hotel inventory has loaded.</p>
+        ) : (
+          <div className="divide-y divide-slate-100 -mx-5">
+            {rooms.map((room) => (
+              <RateEditor
+                key={room.number}
+                room={room}
+                canEdit={canEditRates}
+                onSave={onSaveRates}
+              />
+            ))}
+          </div>
+        )}
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Dynamic Pricing Rules */}
@@ -152,5 +178,72 @@ export function RatesPage({ ratesData = { rates: [], coupons: [] }, onAddCoupon 
         </div>
       </div>
     </div>
+  );
+}
+
+function RateEditor({ room, canEdit, onSave }) {
+  const [weekday, setWeekday] = useState(room.weekdayRate ?? room.basePrice ?? '');
+  const [weekend, setWeekend] = useState(room.weekendRate ?? room.basePrice ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setWeekday(room.weekdayRate ?? room.basePrice ?? '');
+    setWeekend(room.weekendRate ?? room.basePrice ?? '');
+  }, [room.number, room.weekdayRate, room.weekendRate, room.basePrice]);
+
+  const save = async (event) => {
+    event.preventDefault();
+    if (!onSave) return;
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(room, { weekdayRate: Number(weekday), weekendRate: Number(weekend) });
+    } catch (err) {
+      setError(err.message || 'Could not save rates');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="px-5 py-3 flex flex-col sm:flex-row sm:items-end gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="font-bold text-sm text-slate-900 truncate">{room.type}</div>
+        <div className="text-[11px] text-slate-400 truncate">{room.hotelName}</div>
+      </div>
+      <label className="block w-full sm:w-32">
+        <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Weekday</span>
+        <input
+          type="number"
+          min="1"
+          step="1"
+          required
+          disabled={!canEdit}
+          value={weekday}
+          onChange={(e) => setWeekday(e.target.value)}
+          className="mt-1 w-full px-2 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-lime-500/20"
+        />
+      </label>
+      <label className="block w-full sm:w-32">
+        <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Weekend</span>
+        <input
+          type="number"
+          min="1"
+          step="1"
+          required
+          disabled={!canEdit}
+          value={weekend}
+          onChange={(e) => setWeekend(e.target.value)}
+          className="mt-1 w-full px-2 py-1.5 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-lime-500/20"
+        />
+      </label>
+      {canEdit && (
+        <Button type="submit" variant="primary" size="sm" disabled={saving}>
+          {saving ? 'Saving...' : 'Save'}
+        </Button>
+      )}
+      {error && <p className="text-[10px] font-semibold text-rose-600 sm:w-full">{error}</p>}
+    </form>
   );
 }

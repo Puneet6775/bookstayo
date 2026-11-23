@@ -21,6 +21,11 @@ import {
   parseBookStayoOrderId,
   todayISO
 } from './bookstayoMappers.js';
+import {
+  applyControlsToRoomList,
+  decorateAvailability,
+  decorateHotels
+} from './roomControls.js';
 
 export function resolveStayWindow({ checkin, checkout } = {}) {
   const inDate = /^\d{4}-\d{2}-\d{2}$/.test(String(checkin || '')) ? String(checkin) : todayISO();
@@ -88,7 +93,10 @@ export async function getLiveOpsData(dates = {}, options = {}) {
     ? new Map()
     : await fetchAvailabilityByHotel(hotels, window);
 
-  const rooms = mapHotelsToRooms(hotels, bookings, todayISO(), availabilityByHotel);
+  const rooms = await applyControlsToRoomList(
+    mapHotelsToRooms(hotels, bookings, todayISO(), availabilityByHotel),
+    window
+  );
   const data = {
     bookings,
     hotels,
@@ -178,7 +186,7 @@ export async function getMappedBookingById(id) {
 
 export async function getMappedHotels(forceRefresh = false) {
   if (!forceRefresh && cachedHotels && (Date.now() - cachedHotelsTime < HOTELS_CACHE_TTL)) {
-    return cachedHotels;
+    return decorateHotels(cachedHotels);
   }
 
   const [payloads, dbHotels] = await Promise.all([
@@ -208,7 +216,7 @@ export async function getMappedHotels(forceRefresh = false) {
 
   cachedHotels = hotels;
   cachedHotelsTime = Date.now();
-  return hotels;
+  return decorateHotels(cachedHotels);
 }
 
 export async function getMappedHotel(id, dates = {}) {
@@ -240,7 +248,11 @@ export async function getMappedHotel(id, dates = {}) {
     hotel.availability = null;
   }
 
-  return hotel;
+  const [controlled] = await decorateHotels([hotel]);
+  if (hotel.availability) {
+    controlled.availability = await decorateAvailability(hotel.availability, resolveStayWindow(dates));
+  }
+  return controlled;
 }
 
 export async function getMappedHotelGallery(id) {
@@ -254,7 +266,8 @@ export async function getMappedHotelAvailability(id, dates = {}) {
     getMappedHotels().then((hotels) => hotels.find((item) => Number(item.hotelId) === Number(id)) || null),
     fetchHotelAvailability(id, window)
   ]);
-  return mapAvailability(payload, hotel);
+  const availability = mapAvailability(payload, hotel);
+  return decorateAvailability(availability, window);
 }
 
 export async function getMappedRooms(dates = {}) {
@@ -267,7 +280,10 @@ export async function getMappedRooms(dates = {}) {
     console.error('Room occupancy skipped:', err.message);
   }
   const availabilityByHotel = await fetchAvailabilityByHotel(hotels, window);
-  return mapHotelsToRooms(hotels, bookings, todayISO(), availabilityByHotel);
+  return applyControlsToRoomList(
+    mapHotelsToRooms(hotels, bookings, todayISO(), availabilityByHotel),
+    window
+  );
 }
 
 export async function getMappedHotelRooms(hotelId, dates = {}) {

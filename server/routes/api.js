@@ -20,7 +20,8 @@ import {
   Admin,
   EmailLog,
   Payment,
-  Quotation
+  Quotation,
+  RoomControl
 } from '../models/index.js';
 import { ENV } from '../config/env.js';
 import {
@@ -61,8 +62,15 @@ import {
   getMappedHotelRooms,
   getMappedInvoices,
   getMappedRooms,
+  invalidateLiveOpsCache,
   upsertBookingOverlay
 } from '../services/bookstayoData.js';
+import {
+  OTA_SOURCES,
+  clampAvailable,
+  isOtaSource,
+  saveRoomControl
+} from '../services/roomControls.js';
 import { overlayFromBody, parseBookStayoOrderId, summarizeRoomInventory, todayISO } from '../services/bookstayoMappers.js';
 
 const router = express.Router();
@@ -783,8 +791,30 @@ router.delete('/bookings/:id', requireAuth, requirePermission('bookings.cancel')
       return res.status(403).json({ error: 'Access denied: Cannot cancel reservation of another hotel property' });
     }
 
+    if (booking.status === 'CANCELLED') {
+      return res.json({ success: true, booking });
+    }
+
+    const restoreBakedOta = isOtaSource(booking.source);
     booking.status = 'CANCELLED';
     await booking.save();
+    if (restoreBakedOta) {
+      const control = await RoomControl.findOne({
+        hotelId: Number(booking.hotelId),
+        optionValueId: booking.optionValueId != null ? Number(booking.optionValueId) : null,
+        roomType: booking.roomType || ''
+      });
+      const bakedIn = control?.inventorySetAt
+        && booking.createdAt
+        && new Date(booking.createdAt) <= new Date(control.inventorySetAt)
+        && control.availableRooms != null;
+      if (bakedIn) {
+        const qty = Math.max(1, Number(booking.quantity) || 1);
+        control.availableRooms = clampAvailable(control.availableRooms, qty, control.totalRooms, control.blockedRooms || 0);
+        await control.save();
+      }
+      invalidateLiveOpsCache();
+    }
 
     await Room.findOneAndUpdate(
       { number: booking.roomNumber, ...(booking.hotelId ? { hotelId: booking.hotelId } : {}) },
@@ -2460,6 +2490,218 @@ router.put('/rooms/:number', requireAuth, requirePermission('rooms.edit'), async
     res.json(room);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+function denyOtherHotel(req, hotelId) {
+  if (isSuperadminRole(req.admin.role)) return null;
+  const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
+  if (Number(hotelId) !== myHotelId) {
+    return 'Access denied: You can only update your own hotel.';
+  }
+  return null;
+}
+
+router.put('/room-controls', requireAuth, async (req, res) => {
+  try {
+    const body = req.body || {};
+    const hotelId = Number(body.hotelId);
+    if (!hotelId) return res.status(400).json({ error: 'Hotel is required' });
+    const denied = denyOtherHotel(req, hotelId);
+    if (denied) return res.status(403).json({ error: denied });
+
+    const touchesInventory = body.soldOut != null || body.totalRooms != null || body.availableRooms != null || body.blockedRooms != null;
+    const touchesRates = body.weekdayRate != null || body.weekendRate != null;
+    if (touchesInventory && !hasPermission(req.admin, 'rooms.edit')) {
+      return res.status(403).json({ error: 'You do not have permission to change room inventory.' });
+    }
+    if (touchesRates && !hasPermission(req.admin, 'rates.edit')) {
+      return res.status(403).json({ error: 'You do not have permission to change rates.' });
+    }
+    if (!touchesInventory && !touchesRates) {
+      return res.status(400).json({ error: 'Nothing to update' });
+    }
+
+    const saved = await saveRoomControl(body);
+    invalidateLiveOpsCache();
+    const label = body.roomType || body.roomNumber || `hotel ${hotelId}`;
+    await logAudit(
+      req.admin.name,
+      touchesRates && !touchesInventory ? 'ROOM RATE UPDATED' : 'ROOM INVENTORY UPDATED',
+      `${label}: ${body.soldOut != null ? (body.soldOut ? 'Sold Out' : 'Open') : 'inventory/rate saved'}`,
+      hotelId,
+      body.hotelName || ''
+    );
+    res.json(saved);
+  } catch (err) {
+    sendLiveError(res, err);
+  }
+});
+
+router.post('/ota-bookings', requireAuth, requirePermission('bookings.create'), async (req, res) => {
+  try {
+    const body = req.body || {};
+    const source = body.source;
+    if (!OTA_SOURCES.includes(source)) {
+      return res.status(400).json({ error: 'Source must be MakeMyTrip or Goibibo' });
+    }
+
+    const isSuper = isSuperadminRole(req.admin.role);
+    const hotels = await getMappedHotels();
+    let hotelId;
+    let hotelName;
+    if (isSuper) {
+      hotelId = Number(body.hotelId);
+      const match = hotels.find((hotel) => Number(hotel.hotelId) === hotelId);
+      if (!match) return res.status(400).json({ error: 'Select a hotel' });
+      hotelName = match.name;
+    } else {
+      if (req.admin.hotelId == null) {
+        return res.status(403).json({ error: 'Access denied: You are not assigned to any hotel property.' });
+      }
+      hotelId = Number(req.admin.hotelId);
+      if (body.hotelId != null && Number(body.hotelId) !== hotelId) {
+        return res.status(403).json({ error: 'Access denied: You can only add bookings for your own hotel.' });
+      }
+      hotelName = hotels.find((hotel) => Number(hotel.hotelId) === hotelId)?.name || req.admin.hotelName || '';
+    }
+
+    const checkIn = String(body.checkIn || '');
+    const checkOut = String(body.checkOut || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut) || checkOut <= checkIn) {
+      return res.status(400).json({ error: 'Check-out must be after check-in' });
+    }
+    const roomsCount = Number(body.rooms);
+    if (!Number.isInteger(roomsCount) || roomsCount < 1) {
+      return res.status(400).json({ error: 'Rooms must be a whole number of at least 1' });
+    }
+    const guest = String(body.guest || '').trim();
+    if (!guest) return res.status(400).json({ error: 'Guest name is required' });
+
+    const liveRooms = await getMappedRooms({ checkin: checkIn, checkout: checkOut });
+    const room = liveRooms.find((item) =>
+      Number(item.hotelId) === hotelId
+      && (
+        (body.optionValueId != null && Number(item.optionValueId) === Number(body.optionValueId))
+        || (body.roomNumber && String(item.number) === String(body.roomNumber))
+        || (body.roomType && String(item.type).toLowerCase() === String(body.roomType).toLowerCase())
+      )
+    );
+    if (!room) return res.status(404).json({ error: 'Room type not found for this hotel' });
+    if (room.soldOutManual || room.soldOut || Number(room.available) < roomsCount) {
+      return res.status(409).json({
+        error: `Only ${Number(room.available) || 0} ${room.type} room(s) are open for those dates.`
+      });
+    }
+
+    const nights = Math.max(1, Math.round((new Date(checkOut) - new Date(checkIn)) / 86400000) || 1);
+    const amount = Number(body.amount) > 0
+      ? Number(body.amount)
+      : Math.round(Number(room.basePrice || 0) * nights * roomsCount);
+    const bookingId = `OTA-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+
+    const booking = await Booking.create({
+      id: bookingId,
+      guest,
+      guestId: `G-${Math.floor(100 + Math.random() * 900)}`,
+      email: body.email || '',
+      phone: body.phone || '',
+      roomNumber: room.number,
+      roomType: room.type,
+      optionValueId: room.optionValueId ?? null,
+      quantity: roomsCount,
+      otaRef: String(body.otaRef || '').trim(),
+      hotelId,
+      hotelName,
+      tenantId: `HTL-${String(hotelId).padStart(3, '0')}`,
+      origin: 'local',
+      checkIn,
+      checkOut,
+      nights,
+      source,
+      status: 'EXPECTED',
+      paymentStatus: 'PAID',
+      amount,
+      paidAmount: amount,
+      balance: 0,
+      createdDate: todayISO(),
+      specialRequests: body.notes || `${source} booking ${body.otaRef || ''}`.trim(),
+      assignedStaff: req.admin.name || 'Front Desk'
+    });
+
+    invalidateLiveOpsCache();
+
+    const invoiceId = `INV-OTA-${Date.now().toString().slice(-6)}`;
+    const taxRate = room.taxRate ?? (amount > 7500 ? 18 : 12);
+    const tax = Math.round(amount * (taxRate / 100));
+    await Invoice.create({
+      id: invoiceId,
+      bookingId,
+      hotelId,
+      hotelName,
+      tenantId: booking.tenantId,
+      guestName: guest,
+      guestEmail: booking.email,
+      guestPhone: booking.phone,
+      roomNumber: room.number,
+      roomType: room.type,
+      checkIn,
+      checkOut,
+      date: booking.createdDate,
+      items: [{
+        desc: `${room.type} via ${source} (${roomsCount} room${roomsCount > 1 ? 's' : ''}, ${nights} night${nights > 1 ? 's' : ''})`,
+        sac: '996311',
+        qty: nights * roomsCount,
+        rate: Math.round(amount / (nights * roomsCount)) || amount,
+        amount
+      }],
+      subtotal: amount,
+      taxRate,
+      tax,
+      total: amount + tax,
+      paidAmount: amount + tax,
+      balance: 0,
+      paymentMethod: source,
+      status: 'Paid'
+    });
+
+    await logAudit(req.admin.name, 'OTA BOOKING ADDED', `${bookingId} ${source} ×${roomsCount} ${room.type}`, hotelId, hotelName);
+    res.status(201).json(booking);
+  } catch (err) {
+    sendLiveError(res, err);
+  }
+});
+
+router.get('/public/inventory', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const rooms = await getMappedRooms(req.query);
+    const hotelId = req.query.hotelId;
+    const list = hotelId && hotelId !== 'ALL'
+      ? rooms.filter((room) => Number(room.hotelId) === Number(hotelId))
+      : rooms;
+    res.json({
+      updatedAt: new Date().toISOString(),
+      checkIn: req.query.checkin || null,
+      checkOut: req.query.checkout || null,
+      roomTypes: list.map((room) => ({
+        hotelId: room.hotelId,
+        hotelName: room.hotelName,
+        optionValueId: room.optionValueId ?? null,
+        name: room.type,
+        soldOut: Boolean(room.soldOut),
+        status: room.soldOut ? 'Sold Out' : 'Open',
+        total: room.quantity,
+        booked: room.booked,
+        available: room.available,
+        blocked: room.blocked || 0,
+        weekdayRate: room.weekdayRate ?? null,
+        weekendRate: room.weekendRate ?? null,
+        nightlyRate: room.basePrice
+      }))
+    });
+  } catch (err) {
+    sendLiveError(res, err);
   }
 });
 

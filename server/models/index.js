@@ -100,10 +100,13 @@ const BookingSchema = new mongoose.Schema({
   checkInTime: { type: String, default: "14:00" },
   checkOutTime: { type: String, default: "11:00" },
   nights: { type: Number, default: 1 },
+  quantity: { type: Number, default: 1 },
+  optionValueId: { type: Number, default: null },
+  otaRef: { type: String, default: '' },
   adults: { type: Number, default: 2 },
   children: { type: Number, default: 0 },
   origin: { type: String, default: 'local' },
-  source: { type: String, default: "Direct" }, // Direct, Booking.com, Agoda, Expedia, Walk-in, WhatsApp, Corporate, BookStayo
+  source: { type: String, default: "Direct" }, // Direct, Booking.com, Agoda, Expedia, Walk-in, WhatsApp, Corporate, BookStayo, MakeMyTrip, Goibibo
   status: { type: String, default: "EXPECTED" }, // CHECKED IN, EXPECTED, CHECKED OUT, NO SHOW, CANCELLED
   paymentStatus: { type: String, default: "PAID" }, // PAID, PENDING, PARTIAL, FAILED
   amount: { type: Number, required: true },
@@ -269,6 +272,24 @@ const RateRuleSchema = new mongoose.Schema({
   days: { type: String, default: "Mon - Thu" },
   status: { type: String, default: "Active" }
 }, { timestamps: true });
+
+// Per room type: sold-out switch, manual inventory, weekday/weekend rates.
+const RoomControlSchema = new mongoose.Schema({
+  hotelId: { type: Number, required: true, index: true },
+  hotelName: { type: String, default: '' },
+  optionValueId: { type: Number, default: null },
+  roomType: { type: String, default: '' },
+  roomNumber: { type: String, default: '' },
+  soldOut: { type: Boolean, default: false },
+  totalRooms: { type: Number, default: null },
+  availableRooms: { type: Number, default: null },
+  blockedRooms: { type: Number, default: null },
+  weekdayRate: { type: Number, default: null },
+  weekendRate: { type: Number, default: null },
+  inventorySetAt: { type: Date, default: null }
+}, { timestamps: true });
+
+RoomControlSchema.index({ hotelId: 1, optionValueId: 1, roomType: 1 }, { unique: true });
 
 const CouponSchema = new mongoose.Schema({
   code: { type: String, required: true, unique: true },
@@ -506,6 +527,7 @@ export const Task = mongoose.model('Task', TaskSchema);
 export const MaintenanceTicket = mongoose.model('MaintenanceTicket', MaintenanceTicketSchema);
 export const Notification = mongoose.model('Notification', NotificationSchema);
 export const RateRule = mongoose.model('RateRule', RateRuleSchema);
+export const RoomControl = mongoose.model('RoomControl', RoomControlSchema);
 export const Coupon = mongoose.model('Coupon', CouponSchema);
 export const Staff = mongoose.model('Staff', StaffSchema);
 export const AuditLog = mongoose.model('AuditLog', AuditLogSchema);
