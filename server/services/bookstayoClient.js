@@ -19,15 +19,17 @@ import {
 } from '../config/bookstayo.js';
 
 const cache = new Map();
+const inFlight = new Map();
 
 function cacheGet(key) {
   const hit = cache.get(key);
   if (!hit) return null;
-  if (Date.now() - hit.at > BOOKSTAYO_CACHE_TTL_MS) {
-    cache.delete(key);
-    return null;
-  }
+  if (Date.now() - hit.at > BOOKSTAYO_CACHE_TTL_MS) return null;
   return hit.value;
+}
+
+function cacheGetStale(key) {
+  return cache.get(key)?.value || null;
 }
 
 function cacheSet(key, value) {
@@ -46,7 +48,19 @@ function bookstayoError(message, statusCode = 502, cause) {
   return err;
 }
 
-async function bookstayoFetch(pathname, { search = {}, skipCache = false } = {}) {
+async function bookstayoFetch(pathname, options = {}) {
+  const key = JSON.stringify([pathname, Object.entries(options.search || {}).sort(), Boolean(options.skipCache)]);
+  if (inFlight.has(key)) return inFlight.get(key);
+  const request = performBookstayoFetch(pathname, options);
+  inFlight.set(key, request);
+  try {
+    return await request;
+  } finally {
+    if (inFlight.get(key) === request) inFlight.delete(key);
+  }
+}
+
+async function performBookstayoFetch(pathname, { search = {}, skipCache = false } = {}) {
   assertBookstayoConfig();
 
   const url = new URL(`${BOOKSTAYO_API_BASE}${pathname.startsWith('/') ? pathname : `/${pathname}`}`);
@@ -82,6 +96,10 @@ async function bookstayoFetch(pathname, { search = {}, skipCache = false } = {})
     }
 
     if (!response.ok) {
+      if (response.status === 429) {
+        const stale = cacheGetStale(cacheKey);
+        if (stale) return stale;
+      }
       throw bookstayoError(
         payload?.message || payload?.error || `BookStayo request failed (${response.status})`,
         response.status >= 500 ? 502 : response.status

@@ -139,13 +139,16 @@ export function applyControlToRoom(room, control, stay = null, holds = []) {
 
   const total = control?.totalRooms != null ? Number(control.totalRooms) : Number(room.quantity) || 0;
   const blocked = control?.blockedRooms != null ? Number(control.blockedRooms) : (Number(room.blocked) || 0);
-  const baseAvailable = control?.availableRooms != null
-    ? Number(control.availableRooms)
-    : Math.max(0, Number(room.available) || 0);
-  const openAvailable = Math.max(0, baseAvailable - hold);
-  const booked = Math.max(0, total - openAvailable - blocked);
   const manual = Boolean(control?.soldOut);
-  const available = manual ? 0 : openAvailable;
+  // Sold Out means every room is booked: available 0. Open stores available = total.
+  const baseAvailable = manual
+    ? 0
+    : (control?.availableRooms != null
+      ? Number(control.availableRooms)
+      : Math.max(0, Number(room.available) || 0));
+  const openAvailable = manual ? 0 : Math.max(0, baseAvailable - hold);
+  const booked = Math.max(0, total - openAvailable - blocked);
+  const available = openAvailable;
 
   const next = {
     ...room,
@@ -160,9 +163,10 @@ export function applyControlToRoom(room, control, stay = null, holds = []) {
     weekendRate: control?.weekendRate != null ? Number(control.weekendRate) : (room.weekendRate ?? null)
   };
 
-  if (manual) next.status = 'Sold Out';
-  else if (available <= 0 && next.status === 'Available') next.status = 'Sold Out';
-  else if (!manual && next.status === 'Sold Out' && available > 0) next.status = 'Available';
+  if (available <= 0) next.status = 'Sold Out';
+  else if (control?.soldOut === false || control?.availableRooms != null || control?.totalRooms != null) {
+    next.status = 'Available';
+  }
 
   if (control?.weekdayRate != null || control?.weekendRate != null) {
     const priced = stay

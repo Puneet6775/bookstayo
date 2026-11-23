@@ -72,6 +72,12 @@ export function invalidateLiveOpsCache() {
   cachedHotelsTime = 0;
 }
 
+// Room controls are painted on top of the cached catalog. Drop the decorated
+// snapshot only, so Sold Out / Save does not wait on a fresh BookStayo download.
+export function invalidateDecoratedOpsCache() {
+  cachedLiveOps.clear();
+}
+
 export async function getLiveOpsData(dates = {}, options = {}) {
   const { skipAvailability = false, forceRefresh = false } = options;
   const window = resolveStayWindow(dates);

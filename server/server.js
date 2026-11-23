@@ -69,6 +69,7 @@ app.get('/api/health', (req, res) => {
     database: ENV.MONGODB_URI ? 'configured' : 'missing',
     bookstayo: ENV.BOOKSTAYO_API_KEY ? 'configured' : 'missing',
     razorpay: ENV.RAZORPAY_KEY_ID ? 'configured' : 'missing',
+    features: { roomControls: true },
     app: 'StayFlow Hotel CRM API',
     timestamp: new Date().toISOString()
   });

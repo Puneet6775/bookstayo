@@ -215,7 +215,7 @@ export function RoomsPage({
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-1">
-            Live inventory for every room type. Sold Out closes that type on the booking site immediately.
+            Sold Out marks every room booked. Open puts every room back on sale. Save inventory updates the counts on this card immediately.
           </p>
         </div>
 
@@ -738,10 +738,20 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canMa
             </div>
             <span className="font-mono text-[10px] text-blue-600 shrink-0">{room.currentOccupant.resId}</span>
           </div>
-        ) : (
+        ) : isAvailable ? (
           <div className="p-2 bg-emerald-50/40 border border-emerald-100 rounded-xl text-[11px] text-emerald-800 flex items-center justify-between">
             <span>Ready for booking</span>
             <span className="font-bold text-[10px]">Vacant</span>
+          </div>
+        ) : Number(room.blocked || 0) > 0 ? (
+          <div className="p-2 bg-rose-50/70 border border-rose-100 rounded-xl text-[11px] text-rose-800 flex items-center justify-between">
+            <span>No rooms left to sell</span>
+            <span className="font-bold text-[10px]">{room.blocked} blocked</span>
+          </div>
+        ) : (
+          <div className="p-2 bg-rose-50/70 border border-rose-100 rounded-xl text-[11px] text-rose-800 flex items-center justify-between">
+            <span>All rooms booked</span>
+            <span className="font-bold text-[10px]">Sold Out</span>
           </div>
         )}
 
@@ -751,12 +761,12 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canMa
               type="button"
               onClick={() => onToggleSoldOut && onToggleSoldOut(room)}
               className={`w-full py-2 rounded-xl text-xs font-black transition-all ${
-                room.soldOutManual
+                Number(room.available) <= 0 && Number(room.blocked || 0) === 0
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                   : 'bg-rose-600 hover:bg-rose-700 text-white'
               }`}
             >
-              {room.soldOutManual ? 'Open' : 'Sold Out'}
+              {Number(room.available) <= 0 && Number(room.blocked || 0) === 0 ? 'Open' : 'Sold Out'}
             </button>
             <RoomInventoryBox room={room} onSave={onSaveInventory} />
           </div>
@@ -799,16 +809,16 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canMa
 
 function RoomInventoryBox({ room, onSave }) {
   const [total, setTotal] = useState(String(room.quantity ?? 0));
-  const [available, setAvailable] = useState(String(room.openAvailable ?? room.available ?? 0));
+  const [available, setAvailable] = useState(String(room.available ?? 0));
   const [blocked, setBlocked] = useState(String(room.blocked ?? 0));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setTotal(String(room.quantity ?? 0));
-    setAvailable(String(room.openAvailable ?? room.available ?? 0));
+    setAvailable(String(room.available ?? 0));
     setBlocked(String(room.blocked ?? 0));
-  }, [room.number, room.quantity, room.openAvailable, room.available, room.blocked]);
+  }, [room.number, room.quantity, room.available, room.blocked, room.booked]);
 
   const totalN = Number(total);
   const availableN = Number(available);
@@ -855,8 +865,8 @@ function RoomInventoryBox({ room, onSave }) {
           <input type="number" min="0" step="1" value={blocked} onChange={(e) => setBlocked(e.target.value)} className="mt-0.5 w-full px-1.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500/20" />
         </label>
       </div>
-      {room.soldOutManual && (
-        <p className="text-[10px] font-semibold text-rose-700">Closed on the booking site. Open puts these rooms back on sale.</p>
+      {Number(room.available) <= 0 && Number(room.blocked || 0) === 0 && (
+        <p className="text-[10px] font-semibold text-rose-700">All {room.quantity} rooms are booked. Open puts every room back on sale.</p>
       )}
       {!countsOk && <p className="text-[10px] font-semibold text-rose-600">Use whole numbers. Available + blocked must fit inside total.</p>}
       {error && <p className="text-[10px] font-semibold text-rose-600">{error}</p>}

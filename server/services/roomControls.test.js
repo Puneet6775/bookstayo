@@ -35,7 +35,7 @@ test('manual inventory shows total, booked, and available', () => {
   assert.equal(next.soldOut, false);
 });
 
-test('sold out closes the room without forgetting the saved available count', () => {
+test('sold out books every room and clears what is left to sell', () => {
   const next = applyControlToRoom(room, {
     hotelId: 50,
     optionValueId: 9,
@@ -44,11 +44,30 @@ test('sold out closes the room without forgetting the saved available count', ()
     availableRooms: 4,
     blockedRooms: 0
   });
+  assert.equal(next.quantity, 10);
   assert.equal(next.available, 0);
-  assert.equal(next.openAvailable, 4);
-  assert.equal(next.booked, 6);
+  assert.equal(next.openAvailable, 0);
+  assert.equal(next.booked, 10);
+  assert.equal(next.blocked, 0);
   assert.equal(next.status, 'Sold Out');
   assert.equal(next.soldOutManual, true);
+});
+
+test('open puts every room back on sale', () => {
+  const next = applyControlToRoom({ ...room, status: 'Sold Out' }, {
+    hotelId: 50,
+    optionValueId: 9,
+    soldOut: false,
+    totalRooms: 10,
+    availableRooms: 10,
+    blockedRooms: 0
+  });
+  assert.equal(next.quantity, 10);
+  assert.equal(next.available, 10);
+  assert.equal(next.booked, 0);
+  assert.equal(next.blocked, 0);
+  assert.equal(next.soldOut, false);
+  assert.equal(next.status, 'Available');
 });
 
 test('blocked rooms reduce what can be sold', () => {

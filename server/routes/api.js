@@ -63,6 +63,7 @@ import {
   getMappedInvoices,
   getMappedRooms,
   invalidateLiveOpsCache,
+  invalidateDecoratedOpsCache,
   upsertBookingOverlay
 } from '../services/bookstayoData.js';
 import {
@@ -2523,7 +2524,7 @@ router.put('/room-controls', requireAuth, async (req, res) => {
     }
 
     const saved = await saveRoomControl(body);
-    invalidateLiveOpsCache();
+    invalidateDecoratedOpsCache();
     const label = body.roomType || body.roomNumber || `hotel ${hotelId}`;
     await logAudit(
       req.admin.name,

@@ -54,6 +54,66 @@ import { TablePageSkeleton, RoomGridSkeleton } from './components/common/Skeleto
 import { ConfirmationModal } from './components/common/ConfirmationModal';
 import { ToastContainer, showToast } from './components/common/Toast';
 
+function sameInventoryRoom(room, variables) {
+  if (variables.roomNumber && room.number && room.number === variables.roomNumber) return true;
+  return Number(room.hotelId) === Number(variables.hotelId)
+    && variables.optionValueId != null
+    && Number(room.optionValueId) === Number(variables.optionValueId);
+}
+
+function inventoryView(entity, variables) {
+  const total = variables.totalRooms != null ? Number(variables.totalRooms) : Number(entity.quantity) || 0;
+  const blocked = variables.blockedRooms != null ? Number(variables.blockedRooms) : (Number(entity.blocked) || 0);
+  const available = variables.availableRooms != null
+    ? Number(variables.availableRooms)
+    : (variables.soldOut ? 0 : total);
+  const booked = Math.max(0, total - available - blocked);
+  const soldOut = variables.soldOut != null ? Boolean(variables.soldOut) : available <= 0;
+  return {
+    quantity: total,
+    available,
+    openAvailable: available,
+    blocked,
+    booked,
+    soldOut,
+    soldOutManual: soldOut && blocked === 0 && available <= 0,
+    status: available <= 0 ? 'Sold Out' : 'Available'
+  };
+}
+
+function patchInventoryList(list, variables) {
+  const hasInventory = variables.totalRooms != null || variables.availableRooms != null || variables.soldOut != null;
+  if (!Array.isArray(list) || !hasInventory) {
+    return list;
+  }
+  return list.map((room) => (
+    sameInventoryRoom(room, variables) ? { ...room, ...inventoryView(room, variables) } : room
+  ));
+}
+
+function patchHotelInventory(hotels, variables) {
+  if (!Array.isArray(hotels)) return hotels;
+  return hotels.map((hotel) => {
+    if (Number(hotel.hotelId) !== Number(variables.hotelId)) return hotel;
+    return {
+      ...hotel,
+      roomTypes: (hotel.roomTypes || []).map((type) => {
+        const match = variables.optionValueId != null && Number(type.optionValueId) === Number(variables.optionValueId);
+        if (!match) return type;
+        const next = inventoryView({ ...type, quantity: type.quantity }, variables);
+        return {
+          ...type,
+          quantity: next.quantity,
+          available: next.available,
+          booked: next.booked,
+          blocked: next.blocked,
+          soldOut: next.soldOut
+        };
+      })
+    };
+  });
+}
+
 export default function App() {
   const queryClient = useQueryClient();
   const [currentModule, setCurrentModule] = useState('dashboard');
@@ -266,7 +326,7 @@ export default function App() {
     queryKey: ['dashboardSummary', activeHotelFilter],
     queryFn: () => api.getDashboardSummary(activeHotelFilter ? { hotelId: activeHotelFilter } : {}),
     enabled: !!adminUser,
-    refetchInterval: 30000, // auto-refresh every 30s
+    refetchInterval: 60000,
     staleTime: 10000
   });
 
@@ -501,19 +561,38 @@ export default function App() {
 
   const saveRoomControlMutation = useMutation({
     mutationFn: api.updateRoomControl,
+    onMutate: async (variables) => {
+      if (variables?.totalRooms == null && variables?.availableRooms == null && variables?.soldOut == null) {
+        return {};
+      }
+      await queryClient.cancelQueries({ queryKey: ['rooms'] });
+      await queryClient.cancelQueries({ queryKey: ['hotels'] });
+      const previousRooms = queryClient.getQueriesData({ queryKey: ['rooms'] });
+      const previousHotels = queryClient.getQueriesData({ queryKey: ['hotels'] });
+      queryClient.setQueriesData({ queryKey: ['rooms'] }, (current) => patchInventoryList(current, variables));
+      queryClient.setQueriesData({ queryKey: ['hotels'] }, (current) => patchHotelInventory(current, variables));
+      return { previousRooms, previousHotels };
+    },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
       queryClient.invalidateQueries({ queryKey: ['hotels'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
-      if (variables?.weekdayRate != null) {
+      if (variables?.intent === 'sold-out') {
+        showToast.success('Sold Out. Every room is booked.');
+      } else if (variables?.intent === 'open') {
+        showToast.success('Open. Every room is available.');
+      } else if (variables?.weekdayRate != null && variables?.totalRooms == null) {
         showToast.success('Rates saved. The booking site picks them up within a minute.');
-      } else if (variables?.soldOut != null && variables?.totalRooms == null) {
-        showToast.success(variables.soldOut ? 'Room type marked Sold Out.' : 'Room type is open again.');
-      } else {
+      } else if (variables?.totalRooms != null) {
         showToast.success('Inventory saved.');
       }
     },
-    onError: (err) => {
+    onError: (err, _variables, context) => {
+      context?.previousRooms?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      context?.previousHotels?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      if (err.status === 404) {
+        showToast.error('The live API does not have this update yet. Upload the new server folder and restart the Node app.');
+        return;
+      }
       showToast.error(err.message || 'Could not save the room update');
     }
   });
@@ -1334,20 +1413,30 @@ export default function App() {
                 }}
                 onUpdateRoomStatus={(number, status) => updateHousekeepingMutation.mutate({ number, data: { status } })}
                 canManageInventory={hasPermission(adminUser, 'rooms.edit')}
-                onToggleSoldOut={(room) => saveRoomControlMutation.mutateAsync({
-                  hotelId: room.hotelId,
-                  hotelName: room.hotelName,
-                  optionValueId: room.optionValueId,
-                  roomType: room.type,
-                  roomNumber: room.number,
-                  soldOut: !room.soldOutManual
-                })}
+                onToggleSoldOut={(room) => {
+                  const total = Math.max(0, Number(room.quantity) || 0);
+                  const fullyBooked = Number(room.available) <= 0 && Number(room.blocked || 0) === 0;
+                  saveRoomControlMutation.mutate({
+                    hotelId: room.hotelId,
+                    hotelName: room.hotelName,
+                    optionValueId: room.optionValueId,
+                    roomType: room.type,
+                    roomNumber: room.number,
+                    intent: fullyBooked ? 'open' : 'sold-out',
+                    soldOut: !fullyBooked,
+                    totalRooms: total,
+                    availableRooms: fullyBooked ? total : 0,
+                    blockedRooms: 0
+                  });
+                }}
                 onSaveInventory={(room, values) => saveRoomControlMutation.mutateAsync({
                   hotelId: room.hotelId,
                   hotelName: room.hotelName,
                   optionValueId: room.optionValueId,
                   roomType: room.type,
                   roomNumber: room.number,
+                  intent: 'inventory',
+                  soldOut: Number(values.availableRooms) === 0 && Number(values.blockedRooms) === 0,
                   ...values
                 })}
               />
