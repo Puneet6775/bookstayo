@@ -148,8 +148,16 @@ export async function fetchOrder(orderId) {
 }
 
 export async function fetchHotels() {
-  const payload = await bookstayoFetch('/hotels');
-  return payload?.hotels || [];
+  const first = await bookstayoFetch('/hotels', { search: { page: 1 } });
+  const hotels = [...(first?.hotels || [])];
+  const lastPage = Number(first?.pagination?.last_page || 1);
+
+  for (let page = 2; page <= lastPage; page += 1) {
+    const next = await bookstayoFetch('/hotels', { search: { page } });
+    hotels.push(...(next?.hotels || []));
+  }
+
+  return hotels;
 }
 
 export async function fetchHotel(hotelId) {
