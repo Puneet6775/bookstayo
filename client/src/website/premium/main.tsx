@@ -20,6 +20,7 @@ import { PropertyGallery } from "./PropertyGallery";
 import { matchesPlace, normalizePlace, normalizeAmenity } from "../../../../shared/catalogue.mjs";
 import "./catalogue.css";
 import { BookingPanel } from "./BookingPanel";
+import {CompanyDetails} from "./CompanyDetails";
 import { Photo } from "./Photo";
 import { SearchForm } from "./SearchForm";
 import React, { useEffect, useState } from "react";
@@ -903,6 +904,7 @@ function Footer() {
           </a>
         </div>
       </div>
+      <CompanyDetails/>
       <div className="footer-bottom">
         <span>
           © {new Date().getFullYear()} BookStayo · Any Hotel Booking Private

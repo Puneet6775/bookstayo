@@ -1,0 +1,9 @@
+body.premium-mode .footer-company{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:28px;margin-top:36px;padding:28px 0;border-top:1px solid #ffffff26;color:#d8e3dc;font-size:14px;line-height:1.7}
+body.premium-mode .footer-company>div{min-width:0}
+body.premium-mode .footer-company h3,body.premium-mode .footer-company h4{margin:0 0 12px;color:#f2f6ef;font-family:inherit;font-size:14px;font-weight:600;line-height:1.6}
+body.premium-mode .footer-company address{font-style:normal;overflow-wrap:anywhere}
+body.premium-mode .footer-company-identifiers{margin:0;display:grid;gap:8px}
+body.premium-mode .footer-company-identifiers>div{display:flex;flex-wrap:wrap;gap:4px 12px}
+body.premium-mode .footer-company-identifiers dt{font-weight:600;color:#f2f6ef}
+body.premium-mode .footer-company-identifiers dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:800px){body.premium-mode .footer-company{grid-template-columns:minmax(0,1fr);gap:24px}}
