@@ -102,3 +102,21 @@ body.premium-mode .stay-date-display{display:none}
  body.premium-mode .mobile-stay-dates input[type=date]::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
 }
 @media(max-width:360px){body.premium-mode .mobile-stay-dates .stay-date-display{padding-inline:6px;gap:4px}}
+/* Floating bottom navigation with a travelling curved cradle. */
+@media(max-width:700px){
+ body.premium-mode{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+ body.premium-mode .sculpted-mobile-navigation{left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom,0px));height:80px;padding:0 8px;align-items:stretch;background:transparent;border:0;box-shadow:none;backdrop-filter:none;isolation:isolate;overflow:visible}
+ body.premium-mode .mobile-nav-surface{position:absolute;inset:0;overflow:visible;pointer-events:none;filter:drop-shadow(0 5px 12px #173c2526);z-index:-1}
+ body.premium-mode .mobile-nav-surface path{fill:#fbfdf8;stroke:#dce6d8;stroke-width:1}
+ body.premium-mode .mobile-nav-bubble{position:absolute;left:0;top:-16px;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:#fff;background:linear-gradient(145deg,#4c7a58,#204d3a 72%);border:1px solid #79916c;box-shadow:inset 0 1px 2px #ffffff50,0 5px 12px #173c2533;pointer-events:none;box-sizing:border-box}
+ body.premium-mode .mobile-nav-bubble>span{display:grid;place-items:center}
+ body.premium-mode .sculpted-mobile-navigation>a,body.premium-mode .sculpted-mobile-navigation>button{position:relative;justify-content:flex-end;gap:8px;padding:0 0 12px;min-height:64px;font-size:11px;border-radius:14px;color:#63776b;transition:color .2s}
+ body.premium-mode .sculpted-mobile-navigation>a.active,body.premium-mode .sculpted-mobile-navigation>button.active{background:transparent;color:#204c39;font-weight:700}
+ body.premium-mode .sculpted-mobile-navigation>a>svg,body.premium-mode .sculpted-mobile-navigation>button>svg{transition:opacity .15s}
+ body.premium-mode .sculpted-mobile-navigation>a.active>svg,body.premium-mode .sculpted-mobile-navigation>button.active>svg{opacity:0}
+ body.premium-mode .sculpted-mobile-navigation>a:focus-visible,body.premium-mode .sculpted-mobile-navigation>button:focus-visible{outline:2px solid #38634c;outline-offset:-4px}
+ body.premium-mode .contact-float{bottom:calc(124px + env(safe-area-inset-bottom,0px))}
+ body.premium-mode .mobile-booking-shortcut{bottom:calc(124px + env(safe-area-inset-bottom,0px))}
+ body.premium-mode:has(.mobile-booking-shortcut) .contact-float{bottom:calc(184px + env(safe-area-inset-bottom,0px))}
+}
+@media(prefers-reduced-motion:reduce){body.premium-mode .sculpted-mobile-navigation>a,body.premium-mode .sculpted-mobile-navigation>button,body.premium-mode .sculpted-mobile-navigation>a>svg,body.premium-mode .sculpted-mobile-navigation>button>svg{transition:none}}
