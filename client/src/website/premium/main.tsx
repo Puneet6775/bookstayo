@@ -21,6 +21,7 @@ import { matchesPlace, normalizePlace, normalizeAmenity } from "../../../../shar
 import "./catalogue.css";
 import { BookingPanel } from "./BookingPanel";
 import {CompanyDetails} from "./CompanyDetails";
+import {AboutPage} from "./AboutPage";
 import { Photo } from "./Photo";
 import { SearchForm } from "./SearchForm";
 import React, { useEffect, useState } from "react";
@@ -101,6 +102,7 @@ function App() {
             <Route path="/trips/:slug" element={<TripDetail />} />
             <Route path="/experiences" element={<Experiences />} />
             <Route path="/about" element={<Info kind="about" />} />
+            <Route path="/about-us" element={<Navigate replace to="/about" />} />
             <Route path="/contact" element={<Info kind="contact" />} />
             <Route path="/account" element={<Info kind="account" />} />
             <Route path="/bookings" element={<FindBooking />} />
@@ -629,71 +631,7 @@ function Questions() {
 }
 function Info({ kind }: { kind: string }) {
   const { site }=usePremium();
-  if (kind === "about")
-    return (
-      <>
-        <section className="section page about-page">
-          <Reveal className="about-intro">
-            <div>
-              <p className="eyebrow">
-                <Leaf size={16} />
-                THE SPIRIT OF BOOKSTAYO
-              </p>
-              <h1>
-                {site.aboutTitle}<br/><em>{site.aboutTitleAccent}</em>
-              </h1>
-              <p>
-                For the places that make you pause. And the moments you take
-                home.
-              </p>
-              <p>
-                {site.aboutBody}
-              </p>
-              <Link className="button" to="/destinations">
-                <Compass size={18} />
-                Find your somewhere
-              </Link>
-            </div>
-            <div className="about-image">
-              <Photo
-                src="/media/stay-lobby.jpg"
-                alt="Illustrative boutique resort"
-              />
-              <span>Beautiful spaces. Thoughtful escapes.</span>
-            </div>
-          </Reveal>
-          <div className="about-values">
-            {[
-              [
-                Leaf,
-                "Closer to nature",
-                "From green hills to coastal getaways, find inspiration in the places around you.",
-              ],
-              [
-                BedDouble,
-                "A sense of place",
-                "Explore a brand inspired by boutique character and heritage hospitality.",
-              ],
-              [
-                MessageCircle,
-                "A personal conversation",
-                "Ask our team for current property information to help plan your stay.",
-              ],
-            ].map(([Icon, title, text]) => {
-              const I = Icon as typeof Leaf;
-              return (
-                <Reveal key={String(title)}>
-                  <I size={26} />
-                  <h2>{String(title)}</h2>
-                  <p>{String(text)}</p>
-                </Reveal>
-              );
-            })}
-          </div>
-        </section>
-        <Questions />
-      </>
-    );
+  if (kind === "about") return <><AboutPage/><Questions/></>;
   if (kind === "contact")
     return (
       <>
