@@ -87,3 +87,13 @@ body.premium-mode .property-details-content{display:flex;flex-direction:column;g
  body.premium-mode .hotel-detail-page>.notice{display:none}
  body.premium-mode .hotel-detail-page>.mobile-booking-shortcut{order:8}
 }
+/* Native iPhone date controls can exceed a narrow two-column field. */
+@media(max-width:700px){
+ body.premium-mode .mobile-stay-dates input[type=date]{display:block;appearance:none;-webkit-appearance:none;min-inline-size:0;max-inline-size:100%;inline-size:100%;text-align:left}
+ body.premium-mode .mobile-stay-dates input[type=date]::-webkit-date-and-time-value{min-width:0;text-align:left}
+ body.premium-mode .mobile-stay-dates input[type=date]::-webkit-datetime-edit{min-width:0;padding:0}
+}
+@media(max-width:480px){
+ body.premium-mode .mobile-stay-dates .panel-fields{column-gap:12px;row-gap:18px}
+ body.premium-mode .mobile-stay-dates .panel-fields label:nth-child(-n+2){grid-column:1/-1}
+}
