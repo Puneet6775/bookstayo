@@ -7,3 +7,6 @@ server/.env
 *.log
 *.zip
 .DS_Store
+
+# Private source exports and migration archives
+migration-data/

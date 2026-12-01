@@ -337,6 +337,11 @@ export async function saveRoomControl(input) {
     set.weekdayRate = parseRate(input.weekdayRate, 'Weekday rate');
     set.weekendRate = parseRate(input.weekendRate, 'Weekend rate');
   }
+  if(input.discountPercent!=null){
+    const discount=Math.round(Number(input.discountPercent)*100)/100;
+    if(!Number.isFinite(discount)||discount<0||discount>=100)throw httpError('Discount must be between 0 and less than 100%.');
+    set.discountPercent=Math.round(discount*100)/100;
+  }
 
   if (Object.keys(set).every((key) => key === 'hotelName' || key === 'roomNumber') && input.soldOut == null) {
     throw httpError('Nothing to update');
@@ -345,7 +350,7 @@ export async function saveRoomControl(input) {
   const doc = await RoomControl.findOneAndUpdate(
     filter,
     { $set: set },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument:'after', upsert: true, setDefaultsOnInsert: true }
   );
   return doc.toObject();
 }

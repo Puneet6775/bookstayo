@@ -23,6 +23,7 @@ import {
   Quotation,
   RoomControl
 } from '../models/index.js';
+import { withInventoryLock, inventory } from '../services/localInventory.js';
 import { ENV } from '../config/env.js';
 import {
   createRazorpayOrder,
@@ -63,8 +64,7 @@ import {
   getMappedInvoices,
   getMappedRooms,
   invalidateLiveOpsCache,
-  invalidateDecoratedOpsCache,
-  upsertBookingOverlay
+  invalidateDecoratedOpsCache
 } from '../services/bookstayoData.js';
 import {
   OTA_SOURCES,
@@ -72,7 +72,7 @@ import {
   isOtaSource,
   saveRoomControl
 } from '../services/roomControls.js';
-import { overlayFromBody, parseBookStayoOrderId, summarizeRoomInventory, todayISO } from '../services/bookstayoMappers.js';
+import { summarizeRoomInventory, todayISO } from '../services/bookstayoMappers.js';
 
 const router = express.Router();
 
@@ -114,6 +114,22 @@ const sendLiveError = (res, err) => {
 // ============================================================================
 // 1. DYNAMIC DASHBOARD SUMMARY — Hotel-wise & User-specific
 // ============================================================================
+const lockStockMutation = (req,res,next) => {
+  const createPaths=['/bookings','/ota-bookings','/room-controls'];
+  const editBooking=/^\/bookings\/[^/]+$/.test(req.path) && ['PUT','DELETE'].includes(req.method);
+  const statusStock=/^\/(?:rooms\/[^/]+|housekeeping\/room\/[^/]+)$/.test(req.path)&&req.method==='PUT';
+  if (!(createPaths.includes(req.path) && ['POST','PUT'].includes(req.method)) && !editBooking && !statusStock && !/\/convert-to-booking$/.test(req.path)) return next();
+  requireAuth(req,res,async()=> {
+    try {
+      const existing=editBooking?await Booking.findOne({id:req.params.id || req.path.split('/').pop()}).lean():null;
+      const quotation=/\/convert-to-booking$/.test(req.path)?await Quotation.findOne({id:req.path.split('/')[2]}).lean():null;
+      const hotelId=isSuperadminRole(req.admin.role)?(existing?.hotelId||quotation?.hotelId||Number(req.body.hotelId)||Number(req.path.match(/H(\d+)-R/)?.[1])||resolveHotelScope(req)):req.admin.hotelId;
+      await withInventoryLock(hotelId,()=>new Promise(resolve=> { const end=res.end; res.end=function(...args){try{return end.apply(this,args);}finally{resolve();}}; res.once('finish',resolve); next(); }));
+    } catch(error) { if(!res.headersSent) res.status(error.statusCode||500).json({error:error.message}); }
+  });
+};
+router.use(lockStockMutation);
+
 router.get('/dashboard/summary', requireAuth, requirePermission('dashboard.view'), async (req, res) => {
   try {
     const isSuper = isSuperadminRole(req.admin.role);
@@ -523,20 +539,6 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
       return res.status(409).json({ error: 'The selected room is not available for those dates. Refresh availability and choose another room.' });
     }
 
-    const overlap = await Booking.findOne({
-      hotelId: assignedHotelId,
-      roomNumber: targetRoomNumber,
-      status: { $nin: ['CANCELLED', 'CHECKED OUT'] },
-      checkIn: { $lt: targetCheckOut },
-      checkOut: { $gt: targetCheckIn }
-    });
-
-    if (overlap) {
-      return res.status(409).json({
-        error: `Room ${targetRoomNumber} is already reserved for overlapping dates (${overlap.checkIn} to ${overlap.checkOut}) in ${assignedHotelName}.`
-      });
-    }
-
     // 2. Generate unique collision-free ID
     const uniqueSuffix = Date.now().toString().slice(-6);
     const randomSalt = Math.floor(100 + Math.random() * 900);
@@ -599,6 +601,7 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
     // 4. Create Hotel-wise Invoice in MongoDB
     const invoiceId = `INV-H${assignedHotelId}-${Date.now().toString().slice(-6)}`;
     const lineNights = Number(nights) || 1;
+    const match = hotels.find(h=>Number(h.hotelId)===assignedHotelId);
     const matchedRoomType = match?.roomTypes?.find((rt) => rt.name === newBooking.roomType);
     const applicableTaxRate = req.body.taxRate != null
       ? Number(req.body.taxRate)
@@ -669,30 +672,6 @@ router.put('/bookings/:id', requireAuth, requirePermission('bookings.edit'), asy
   try {
     const isSuper = isSuperadminRole(req.admin.role);
     const scopeHotelId = resolveHotelScope(req);
-    const orderId = parseBookStayoOrderId(req.params.id);
-
-    if (orderId) {
-      const existing = await getMappedBookingById(orderId);
-      if (!existing) return res.status(404).json({ error: 'Order not found' });
-      if (!isSuper) {
-        const myHotelId = Number(req.admin.hotelId);
-        const myTenantId = req.admin.tenantId || `HTL-${String(myHotelId).padStart(3, '0')}`;
-        const match = (existing.hotelId != null && Number(existing.hotelId) === myHotelId) ||
-                      (existing.tenantId && existing.tenantId === myTenantId);
-        if (!match) {
-          return res.status(403).json({ error: 'Access denied: Cannot edit order of another hotel property' });
-        }
-      }
-      await upsertBookingOverlay(orderId, overlayFromBody(req.body), {
-        hotelId: existing.hotelId,
-        hotelName: existing.hotelName,
-        tenantId: existing.tenantId
-      });
-      const mapped = await getMappedBookingById(orderId);
-      await logAudit(req.admin.name, req.body.status || 'BOOKING UPDATED', `${mapped?.id} for ${mapped?.guest}`, mapped?.hotelId, mapped?.hotelName);
-      return res.json(mapped);
-    }
-
     const booking = await Booking.findOne({ id: req.params.id });
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
@@ -708,40 +687,35 @@ router.put('/bookings/:id', requireAuth, requirePermission('bookings.edit'), asy
       return res.status(403).json({ error: 'Access denied: Cannot edit reservation of another hotel property' });
     }
 
-    Object.assign(booking, req.body);
+    if(req.body.hotelId!=null && Number(req.body.hotelId)!==Number(booking.hotelId))return res.status(400).json({error:'A reservation cannot be moved to another hotel. Create a new reservation instead.'});
+    if(['checkIn','checkOut','roomNumber','roomType','quantity'].some(key=>req.body[key]!=null&&String(req.body[key])!==String(booking[key]))) {
+      const start=req.body.checkIn||booking.checkIn,end=req.body.checkOut||booking.checkOut;
+      const list=await getMappedRooms({checkin:start,checkout:end});
+      const chosen=list.find(r=>r.hotelId===booking.hotelId&&r.number===(req.body.roomNumber||booking.roomNumber));
+      const ownOverlap=booking.checkIn<end&&booking.checkOut>start&&!['CANCELLED','CHECKED OUT','NO SHOW'].includes(booking.status)?Math.max(1,booking.quantity||1):0;
+      const wanted=Number(req.body.quantity??booking.quantity??1);
+      if(!chosen||!Number.isInteger(wanted)||wanted<1||chosen.soldOutManual||chosen.available+(chosen.type===booking.roomType?ownOverlap:0)<wanted)return res.status(409).json({error:'Insufficient inventory for that reservation change.'});
+      req.body.roomType=chosen.type;req.body.optionValueId=chosen.optionValueId;
+    }
+    const previousStatus=booking.status;
+    const { id:ignoredId, _id:ignoredMongo, websiteRequestKey:ignoredKey, ...bookingPatch }=req.body;
+    Object.assign(booking, bookingPatch);
     await booking.save();
 
-    // Check-in status handling
-    if (req.body.status === 'CHECKED IN') {
-      await Room.findOneAndUpdate(
-        { number: booking.roomNumber, ...(booking.hotelId ? { hotelId: booking.hotelId } : {}) },
-        {
-          status: 'Occupied',
-          currentOccupant: {
-            guestId: booking.guestId,
-            name: booking.guest,
-            phone: booking.phone,
-            email: booking.email,
-            resId: booking.id,
-            checkIn: booking.checkIn,
-            checkOut: booking.checkOut,
-            vip: booking.vip,
-            paid: booking.paidAmount,
-            balance: booking.balance
-          }
-        }
-      );
+    // Room-type bookings can reference a virtual inventory card rather than a physical room number.
+    if(req.body.status==='CHECKED IN') {
+      const specific=await Room.exists({hotelId:booking.hotelId,number:booking.roomNumber,retired:{$ne:true}});
+      await Room.findOneAndUpdate({hotelId:booking.hotelId,...(specific?{number:booking.roomNumber}:{type:booking.roomType,retired:{$ne:true}})},{$set:{status:'Occupied',currentOccupant:{guestId:booking.guestId,name:booking.guest,resId:booking.id,checkIn:booking.checkIn,checkOut:booking.checkOut}}});
     }
-
-    if (req.body.status === 'CHECKED OUT') {
-      await Room.findOneAndUpdate(
-        { number: booking.roomNumber, ...(booking.hotelId ? { hotelId: booking.hotelId } : {}) },
-        {
-          status: 'Dirty',
-          cleanliness: 'Dirty',
-          currentOccupant: null
-        }
-      );
+    if(req.body.status==='CHECKED OUT'&&previousStatus!=='CHECKED OUT') {
+      let remaining=Math.max(1,Number(booking.quantity)||1);
+      const units=await Room.find({hotelId:booking.hotelId,type:booking.roomType,retired:{$ne:true}}).sort({number:1});
+      for(const unit of units) {
+        if(remaining<=0)break;
+        const capacity=unit.quantity??1,dirty=Math.min(capacity,Math.max(0,unit.dirtyUnits||0)),added=Math.min(remaining,capacity-dirty);
+        unit.dirtyUnits=dirty+added;unit.cleanliness='Dirty';unit.status=unit.dirtyUnits>=capacity?'Dirty':'Available';unit.currentOccupant=undefined;
+        await unit.save();remaining-=added;
+      }
     }
 
     await logAudit(req.admin.name, req.body.status || 'BOOKING UPDATED', `${booking.id} (${booking.guest})`, booking.hotelId, booking.hotelName);
@@ -755,28 +729,6 @@ router.delete('/bookings/:id', requireAuth, requirePermission('bookings.cancel')
   try {
     const isSuper = isSuperadminRole(req.admin.role);
     const scopeHotelId = resolveHotelScope(req);
-    const orderId = parseBookStayoOrderId(req.params.id);
-
-    if (orderId) {
-      const existing = await getMappedBookingById(orderId);
-      if (!existing) return res.status(404).json({ error: 'Order not found' });
-      if (!isSuper) {
-        const myHotelId = Number(req.admin.hotelId);
-        const myTenantId = req.admin.tenantId || `HTL-${String(myHotelId).padStart(3, '0')}`;
-        const match = (existing.hotelId != null && Number(existing.hotelId) === myHotelId) ||
-                      (existing.tenantId && existing.tenantId === myTenantId);
-        if (!match) {
-          return res.status(403).json({ error: 'Access denied: Cannot cancel order of another hotel property' });
-        }
-      }
-      await upsertBookingOverlay(orderId, { status: 'CANCELLED' }, {
-        hotelId: existing.hotelId,
-        hotelName: existing.hotelName,
-        tenantId: existing.tenantId
-      });
-      return res.json({ success: true, message: 'Reservation cancelled' });
-    }
-
     const booking = await Booking.findOne({ id: req.params.id });
     if (!booking) return res.status(404).json({ error: 'Booking not found' });
 
@@ -1070,17 +1022,6 @@ router.post('/invoices/pay', requireAuth, requirePermission('invoices.pay'), asy
       b.balance = Math.max(0, b.amount - b.paidAmount);
       b.paymentStatus = b.balance === 0 ? 'PAID' : 'PARTIAL';
       await b.save();
-    } else {
-      const orderId = parseBookStayoOrderId(bookingLookupId);
-      if (orderId) {
-        await upsertBookingOverlay(orderId, {
-          notes: `Payment of ₹${numAmount} logged via ${paymentMethod || 'Manual'}`
-        }, {
-          hotelId: inv?.hotelId,
-          hotelName: inv?.hotelName,
-          tenantId: inv?.tenantId
-        });
-      }
     }
 
     // Record Payment transaction
@@ -1737,6 +1678,9 @@ router.post('/quotations/:id/convert-to-booking', requireAuth, requirePermission
 
     const targetHotelId = quotation.hotelId || (req.admin.hotelId ? Number(req.admin.hotelId) : 1);
     const targetHotelName = quotation.hotelName || req.admin.hotelName || '';
+    const quotedRooms=await getMappedRooms({checkin:quotation.checkIn||todayISO(),checkout:quotation.checkOut||addDays(todayISO(),1)});
+    const quotedRoom=quotedRooms.find(r=>r.hotelId===targetHotelId&&(req.body.roomNumber?r.number===req.body.roomNumber:r.type===quotation.roomType));
+    if(!quotedRoom||quotedRoom.available<1)return res.status(409).json({error:'Select an available room type before converting this quotation.'});
     const newBookingId = `BK-${Date.now().toString().slice(-6)}`;
 
     // Create booking from quotation data
@@ -1747,8 +1691,9 @@ router.post('/quotations/:id/convert-to-booking', requireAuth, requirePermission
       email: quotation.clientEmail || '',
       phone: quotation.clientPhone || '',
       vip: false,
-      roomNumber: req.body.roomNumber || '101',
-      roomType: quotation.roomType || 'Deluxe Room',
+      roomNumber: quotedRoom.number,
+      optionValueId: quotedRoom.optionValueId,
+      roomType: quotedRoom.type,
       hotelId: targetHotelId,
       hotelName: targetHotelName,
       tenantId: quotation.tenantId || `HTL-${String(targetHotelId).padStart(3, '0')}`,
@@ -2466,32 +2411,17 @@ router.get('/rooms/:number', requireAuth, requirePermission('rooms.view'), async
   }
 });
 
-router.put('/rooms/:number', requireAuth, requirePermission('rooms.edit'), async (req, res) => {
+router.put('/rooms/:number', requireAuth, requirePermission('rooms.edit'), async (req,res)=>{
   try {
-    const isSuper = isSuperadminRole(req.admin.role);
-    const myHotelId = req.admin.hotelId != null ? Number(req.admin.hotelId) : -1;
-    const myTenantId = resolveTenantId(req);
-
-    const filter = { number: req.params.number };
-    if (!isSuper) {
-      filter.$or = [
-        { hotelId: myHotelId },
-        ...(myTenantId ? [{ tenantId: myTenantId }] : [])
-      ];
-    }
-    const room = await Room.findOneAndUpdate(
-      filter,
-      { $set: req.body },
-      { new: true, upsert: false }
-    );
-    if (!room) {
-      return res.status(404).json({ error: 'Room not found or unauthorized for this hotel.' });
-    }
-    await logAudit(req.admin.name, 'ROOM STATUS UPDATED', `Room ${req.params.number} set to ${room.status}`, room.hotelId, room.hotelName);
-    res.json(room);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+    const scope=resolveHotelScope(req);
+    const available=await getMappedRooms(req.query);
+    const group=available.find(r=>r.number===req.params.number&&(scope===null||r.hotelId===scope));
+    if(!group)return res.status(404).json({error:'Room type not found or access denied.'});
+    const updates={};for(const key of ['status','cleanliness','assignedAttendant'])if(req.body[key]!=null)updates[key]=req.body[key];
+    await Room.updateMany({hotelId:group.hotelId,type:group.type,retired:{$ne:true}},{$set:updates});
+    await logAudit(req.admin.name,'ROOM STATUS UPDATED',`${group.type}: ${updates.status||updates.cleanliness}`,group.hotelId,group.hotelName);
+    res.json({...group,...updates});
+  } catch(error){sendLiveError(res,error);}
 });
 
 function denyOtherHotel(req, hotelId) {
@@ -2512,7 +2442,7 @@ router.put('/room-controls', requireAuth, async (req, res) => {
     if (denied) return res.status(403).json({ error: denied });
 
     const touchesInventory = body.soldOut != null || body.totalRooms != null || body.availableRooms != null || body.blockedRooms != null;
-    const touchesRates = body.weekdayRate != null || body.weekendRate != null;
+    const touchesRates = body.weekdayRate != null || body.weekendRate != null || body.discountPercent != null;
     if (touchesInventory && !hasPermission(req.admin, 'rooms.edit')) {
       return res.status(403).json({ error: 'You do not have permission to change room inventory.' });
     }
@@ -2523,7 +2453,14 @@ router.put('/room-controls', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Nothing to update' });
     }
 
-    const saved = await saveRoomControl(body);
+    const selected=(await inventory()).find(r=>r.hotelId===hotelId&&(body.optionValueId!=null?Number(r.optionValueId)===Number(body.optionValueId):r.type===body.roomType));
+    if(!selected)return res.status(404).json({error:'Room type not found for this property.'});
+    const saved = await saveRoomControl({...body,optionValueId:selected.optionValueId,roomType:selected.type});
+    // Opening stock explicitly approves the imported inventory; otherwise the review
+    // gate would immediately turn an administrator's saved Open state back to Sold Out.
+    if(touchesInventory&&body.soldOut!==true&&Number(body.availableRooms)>0){
+      await Room.updateMany({hotelId,type:selected.type,retired:{$ne:true}},{$set:{'sourceData.importReviewPending':false}});
+    }
     invalidateDecoratedOpsCache();
     const label = body.roomType || body.roomNumber || `hotel ${hotelId}`;
     await logAudit(
@@ -2673,38 +2610,7 @@ router.post('/ota-bookings', requireAuth, requirePermission('bookings.create'), 
   }
 });
 
-router.get('/public/inventory', async (req, res) => {
-  try {
-    res.set('Cache-Control', 'no-store');
-    const rooms = await getMappedRooms(req.query);
-    const hotelId = req.query.hotelId;
-    const list = hotelId && hotelId !== 'ALL'
-      ? rooms.filter((room) => Number(room.hotelId) === Number(hotelId))
-      : rooms;
-    res.json({
-      updatedAt: new Date().toISOString(),
-      checkIn: req.query.checkin || null,
-      checkOut: req.query.checkout || null,
-      roomTypes: list.map((room) => ({
-        hotelId: room.hotelId,
-        hotelName: room.hotelName,
-        optionValueId: room.optionValueId ?? null,
-        name: room.type,
-        soldOut: Boolean(room.soldOut),
-        status: room.soldOut ? 'Sold Out' : 'Open',
-        total: room.quantity,
-        booked: room.booked,
-        available: room.available,
-        blocked: room.blocked || 0,
-        weekdayRate: room.weekdayRate ?? null,
-        weekendRate: room.weekendRate ?? null,
-        nightlyRate: room.basePrice
-      }))
-    });
-  } catch (err) {
-    sendLiveError(res, err);
-  }
-});
+router.get('/public/inventory',(req,res)=>res.status(410).json({error:'The previous website inventory endpoint has been disconnected.'}));
 
 // ============================================================================
 // 7. HOUSEKEEPING & MAINTENANCE — Fix Occupancy Wipeout
@@ -2736,32 +2642,19 @@ router.get('/housekeeping', requireAuth, requirePermission('housekeeping.view'),
   }
 });
 
-router.put('/housekeeping/room/:number', requireAuth, requirePermission('housekeeping.edit'), async (req, res) => {
+router.put('/housekeeping/room/:number',requireAuth,requirePermission('housekeeping.edit'),async(req,res)=>{
   try {
-    const { cleanliness, attendant, notes } = req.body;
-    const room = await Room.findOne({ number: req.params.number });
-
-    const updateFields = {
-      cleanliness: cleanliness || 'Clean'
-    };
-    if (attendant) updateFields.assignedAttendant = attendant;
-
-    // Critical fix: Updating cleanliness must NOT wipe out Occupied room status!
-    if (req.body.status && room?.status !== 'Occupied') {
-      updateFields.status = req.body.status;
-    }
-
-    const updated = await Room.findOneAndUpdate(
-      { number: req.params.number },
-      { $set: updateFields },
-      { new: true, upsert: true }
-    );
-
-    await logAudit(req.admin.name, 'HOUSEKEEPING UPDATED', `Room ${req.params.number} set to ${cleanliness}`);
-    res.json(updated);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+    const scope=resolveHotelScope(req);
+    const group=(await getMappedRooms()).find(r=>r.number===req.params.number&&(scope===null||r.hotelId===scope));
+    if(!group)return res.status(404).json({error:'Room type not found or access denied.'});
+    const changes={cleanliness:req.body.cleanliness||'Clean'};
+    if(req.body.attendant)changes.assignedAttendant=req.body.attendant;
+    if(req.body.status && group.status!=='Occupied')changes.status=req.body.status;
+    if(['Clean','Inspected'].includes(changes.cleanliness)){changes.dirtyUnits=0;if(!req.body.status)changes.status='Available';}
+    await Room.updateMany({hotelId:group.hotelId,type:group.type,retired:{$ne:true}},{$set:changes});
+    await logAudit(req.admin.name,'HOUSEKEEPING UPDATED',group.type,group.hotelId,group.hotelName);
+    res.json({...group,...changes});
+  }catch(error){sendLiveError(res,error);}
 });
 
 router.get('/maintenance', requireAuth, requirePermission('maintenance.view'), async (req, res) => {

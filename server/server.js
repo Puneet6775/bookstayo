@@ -6,12 +6,18 @@ import { Server as SocketIOServer } from 'socket.io';
 import { ENV } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { ensureSuperadmin } from './utils/ensureSuperadmin.js';
+import websiteRouter from './routes/website.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
 import apiRouter from './routes/api.js';
 import authRouter from './routes/auth.js';
 import { dispatchDueLeadFollowUps } from './services/leadFollowUpNotifications.js';
 import { authenticateSocket, joinLeadFollowUpRoom } from './services/leadFollowUpSocket.js';
 
 const app = express();
+// Trust only a local reverse proxy when identifying anonymous booking requests.
+app.set('trust proxy','loopback');
 const server = createServer(app);
 const PORT = ENV.PORT;
 export const io = new SocketIOServer(server, {
@@ -51,23 +57,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// Root & Health check endpoints
-app.get('/', (req, res) => {
-  res.json({
-    status: 'ok',
-    app: 'StayFlow Hotel CRM API Server',
-    backend: 'https://server.crm.bookstayo.com',
-    frontend: 'https://crm.bookstayo.com',
-    health: '/api/health',
-    timestamp: new Date().toISOString()
-  });
-});
-
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     database: ENV.MONGODB_URI ? 'configured' : 'missing',
-    bookstayo: ENV.BOOKSTAYO_API_KEY ? 'configured' : 'missing',
+    catalogue: 'local', legacyWebsite: 'disconnected',
     razorpay: ENV.RAZORPAY_KEY_ID ? 'configured' : 'missing',
     features: { roomControls: true },
     app: 'StayFlow Hotel CRM API',
@@ -77,12 +71,20 @@ app.get('/api/health', (req, res) => {
 
 // Mount REST API Router
 app.use('/api/auth', authRouter);
+app.use('/api', websiteRouter);
 app.use('/api', apiRouter);
+app.use('/api', (req,res)=>res.status(404).json({error:'API endpoint not found'}));
+// One production build serves the public website and /crm from the same Node application.
+const webRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../client/dist');
+if(existsSync(path.join(webRoot,'index.html'))) {
+  app.use(express.static(webRoot));
+  app.get('*',(req,res)=>res.sendFile(path.join(webRoot,'index.html')));
+} else app.get('/',(req,res)=>res.json({website:'http://localhost:5173',crm:'http://localhost:5173/crm'}));
 
 // Global Error Handler
 app.use((err, req, res, next) => {
   console.error("Internal Server Error:", err);
-  res.status(500).json({ error: "Internal Server Error", message: err.message });
+  res.status(err.statusCode || (err.code===11000?409:500)).json({error:err.statusCode?err.message:err.code===11000?"This record already exists.":"Internal Server Error"});
 });
 
 io.use(async (socket, next) => {

@@ -1,3 +1,4 @@
+import { RoomPriceEditor } from '../common/RoomPriceEditor';
 import React, { useState, useEffect } from 'react';
 import { X, User, Sparkles, Wrench, Clock, ShieldCheck, CheckCircle2, ChevronRight, Phone, Mail, FileText } from 'lucide-react';
 import { Badge } from '../common/Badge';
@@ -13,7 +14,9 @@ export function RoomDrawer({
   onAssignRoom,
   onCreateTicket,
   onCheckInGuest,
-  onViewBooking
+  onViewBooking,
+  canEditRates=false,
+  onSaveRates
 }) {
   const [cleanStatus, setCleanStatus] = useState(room?.cleanliness || 'Clean');
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -59,6 +62,7 @@ export function RoomDrawer({
 
           {/* Scrollable Content */}
           <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar overscroll-contain p-6 space-y-6">
+            {canEditRates&&<RoomPriceEditor room={room} onSave={onSaveRates} expanded/>}
             {/* Status Pill & Stay Dates */}
             <div className="flex items-center justify-between gap-2">
               <Badge variant={room.status} size="md">

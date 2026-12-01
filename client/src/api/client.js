@@ -1,12 +1,9 @@
 // StayFlow Hotel Booking CRM API Client
 // In development: uses Vite proxy (/api -> localhost:5000)
-// In production on crm.bookstayo.com: targets https://server.crm.bookstayo.com/api
+// Defaults to the same application backend; VITE_API_BASE_URL can override it.
 const resolveApiBase = () => {
   if (import.meta.env.VITE_API_BASE_URL) {
     return import.meta.env.VITE_API_BASE_URL;
-  }
-  if (typeof window !== 'undefined' && window.location.hostname === 'crm.bookstayo.com') {
-    return 'https://server.crm.bookstayo.com/api';
   }
   return '/api';
 };
@@ -77,6 +74,14 @@ async function fetchJson(endpoint, options = {}) {
 }
 
 export const api = {
+  getImportedContent:()=>fetchJson('/website-admin/imported'),
+  getImportedContentRecord:id=>fetchJson(`/website-admin/imported/${id}`),
+  saveImportedContentNotes:(id,reviewNotes)=>fetchJson(`/website-admin/imported/${id}`,{method:'PATCH',body:JSON.stringify({reviewNotes})}),
+  getWebsiteAdmin:()=>fetchJson('/website-admin'),
+  saveWebsiteContent:(content,publish)=>fetchJson('/website-admin/content',{method:'PUT',body:JSON.stringify({content,publish})}),
+  saveWebsiteHotel:(id,data)=>fetchJson(`/website-admin/hotels/${id}`,{method:'PUT',body:JSON.stringify(data)}),
+  saveWebsiteRoom:(id,typeId,data)=>fetchJson(`/website-admin/hotels/${id}/room-types/${typeId}`,{method:'PUT',body:JSON.stringify(data)}),
+  saveWebsiteTrip:(data)=>fetchJson(`/website-admin/trips/${data.slug}`,{method:'PUT',body:JSON.stringify(data)}),
   // Auth API
   login: async (email, password) => {
     const res = await fetchJson('/auth/login', {

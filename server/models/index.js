@@ -27,6 +27,16 @@ const HotelSchema = new mongoose.Schema({
   checkInTime: { type: String, default: "14:00" },
   checkOutTime: { type: String, default: "11:00" },
   logoUrl: { type: String, default: "" },
+  sourceData: { type: mongoose.Schema.Types.Mixed, default: undefined },
+  site: {
+    slug: { type: String, default: '' }, published: { type: Boolean, default: false },
+    featured: { type: Boolean, default: false }, destination: { type: String, default: '' },
+    startingPrice: {type:Number,default:null},
+    propertyType: { type: String, default: 'Hotel' }, description: { type: String, default: '' },
+    cover: { type: String, default: '' }, gallery: [String], videos: [String], amenities: [String],
+    galleryCategories: {type:[{_id:false,name:String,images:[String]}],default:undefined},
+    policies: { type: String, default: '' }, allowPayAtProperty: { type: Boolean, default: true }
+  },
   smtp: {
     service: { type: String, default: "gmail" },
     host: { type: String, default: "smtp.gmail.com" },
@@ -38,6 +48,8 @@ const HotelSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
+HotelSchema.index({'site.slug':1},{unique:true,partialFilterExpression:{'site.slug':{$gt:''}}});
+
 // 2. Room Model
 const RoomSchema = new mongoose.Schema({
   number: { type: String, required: true },
@@ -45,6 +57,12 @@ const RoomSchema = new mongoose.Schema({
   hotelName: { type: String, default: "" },
   tenantId: { type: String, default: "" },
   type: { type: String, required: true },
+  quantity: { type: Number, default: 1 },
+  optionValueId: { type: Number, default: null },
+  images: [String],
+  retired: { type: Boolean, default: false },
+  dirtyUnits: { type: Number, default: 0 },
+  sourceData: { type: mongoose.Schema.Types.Mixed, default: undefined },
   category: { type: String, default: "Deluxe" },
   floor: { type: String, default: "1st Floor" },
   view: { type: String, default: "Pool View" },
@@ -84,6 +102,7 @@ const RoomSchema = new mongoose.Schema({
 const BookingSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   guest: { type: String, required: true },
+  websiteRequestKey: { type: String, unique: true, sparse: true },
   guestId: { type: String },
   email: { type: String },
   phone: { type: String },
@@ -286,6 +305,7 @@ const RoomControlSchema = new mongoose.Schema({
   blockedRooms: { type: Number, default: null },
   weekdayRate: { type: Number, default: null },
   weekendRate: { type: Number, default: null },
+  discountPercent: { type: Number, default: 0, min: 0, max: 99.99 },
   inventorySetAt: { type: Date, default: null }
 }, { timestamps: true });
 
@@ -538,3 +558,31 @@ export const EmailLog = mongoose.model('EmailLog', EmailLogSchema);
 export const Payment = mongoose.model('Payment', PaymentSchema);
 export const Quotation = mongoose.model('Quotation', QuotationSchema);
 
+
+// Website and CRM share the existing Hotel, Room and Booking collections.
+export const WebsiteSettings = mongoose.model('WebsiteSettings', new mongoose.Schema({
+  key: { type: String, required: true, unique: true },
+  draft: mongoose.Schema.Types.Mixed, published: mongoose.Schema.Types.Mixed, publishedAt: Date
+}, { timestamps: true }));
+export const TravelPackage = mongoose.model('TravelPackage', new mongoose.Schema({
+  slug: { type: String, required: true, unique: true }, title: { type: String, required: true },
+  destination: String, duration: String, price: Number, image: String,
+  description: String, itinerary: [String], inclusions: [String],
+  published: { type: Boolean, default: false }
+}, { timestamps: true }));
+export const InventoryLock = mongoose.model('InventoryLock', new mongoose.Schema({
+  _id: String, owner: String, until: Date
+}));
+
+// Read-only source evidence remains private to the platform owner.
+export const ImportedContent = mongoose.model('ImportedContent', new mongoose.Schema({
+  sourceUrl: { type: String, required: true, unique: true },
+  kind: String, slug: String, title: String, text: String,
+  media: [{ originalUrl: String, localPath: String, alt: String }],
+  sourceData: mongoose.Schema.Types.Mixed, capturedAt: Date,
+  reviewNotes: { type: String, default: '' }
+}, { timestamps: true }));
+export const MigrationBatch = mongoose.model('MigrationBatch', new mongoose.Schema({
+  batchId: { type: String, required: true, unique: true }, source: String,
+  capturedAt: Date, importedAt: Date, summary: mongoose.Schema.Types.Mixed
+}, { timestamps: true }));

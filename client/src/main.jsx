@@ -1,7 +1,14 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import App from './App.jsx'
+import { lazy, Suspense } from 'react'
+const CRM = lazy(() => import('./App.jsx'))
+const Website = lazy(() => import('./website/premium/main.tsx'))
+const params = new URLSearchParams(window.location.search)
+const isCRM = window.location.pathname === '/crm' || window.location.pathname.startsWith('/crm/') || window.location.hostname.startsWith('crm.') || params.has('quotationId') || params.has('quotation') || params.has('token')
+if (!isCRM) document.body.classList.add('premium-mode')
+else document.title = 'BookStayo CRM'
+const App = () => <Suspense fallback={<div className="p-8" role="status">Loading BookStayo…</div>}>{isCRM ? <CRM /> : <Website />}</Suspense>
 import './index.css'
 
 const queryClient = new QueryClient({

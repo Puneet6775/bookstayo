@@ -1,0 +1,777 @@
+body.premium-mode .collection-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+  margin-bottom: 35px;
+}
+body.premium-mode .collection-heading h2 {
+  font-size: 3.2rem;
+  line-height: 1.16;
+  letter-spacing: -0.8px;
+  margin-bottom: 20px;
+}
+body.premium-mode .collection-heading h2 em {
+  color: #997747;
+}
+body.premium-mode .collection-heading .eyebrow {
+  font-size: 0.7rem;
+  letter-spacing: 2.3px;
+  margin-bottom: 17px;
+}
+body.premium-mode .collection-heading > div > p:not(.eyebrow) {
+  font-size: 0.95rem;
+  line-height: 1.8;
+  color: #718065;
+  max-width: 530px;
+  margin-bottom: 0;
+}
+body.premium-mode .collection-cta {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  padding: 14px 18px;
+  background: #f0f4e9;
+  border: 1px solid #dce5d1;
+  border-radius: 25px;
+  color: #3c5736;
+  margin-bottom: 5px;
+}
+body.premium-mode .collection-cta:hover {
+  background: #e5edda;
+}
+body.premium-mode .original-hotels {
+  scroll-margin-top: 150px;
+}
+body.premium-mode .hotel-collection-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 25px;
+}
+body.premium-mode .hotel-location-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+body.premium-mode .hotel-location-filters > button {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  border: 1px solid #e2e8da;
+  background: #fff;
+  color: #78856c;
+  padding: 10px 16px;
+  border-radius: 23px;
+  font-size: 0.85rem;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+body.premium-mode .hotel-location-filters > button[aria-pressed="true"] {
+  background: #244a3c;
+  border-color: #244a3c;
+  color: white;
+}
+body.premium-mode .hotel-collection-tools > span {
+  font-size: 0.75rem;
+  color: #8b967f;
+}
+body.premium-mode .published-hotels-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 27px 23px;
+}
+body.premium-mode .published-hotel {
+  border: 1px solid #e1e7d9;
+  border-radius: 14px;
+  overflow: hidden;
+  background: white;
+  transition: box-shadow 0.3s;
+}
+body.premium-mode .published-hotel:hover {
+  box-shadow: 0 18px 35px -16px #173d2b40;
+}
+body.premium-mode .published-hotel-image {
+  height: 255px;
+  position: relative;
+  overflow: hidden;
+}
+body.premium-mode .published-hotel-image > img {
+  height: 100%;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.premium-mode .published-hotel:hover .published-hotel-image > img {
+  transform: scale(1.045);
+}
+body.premium-mode .published-hotel-image > span:first-of-type {
+  position: absolute;
+  top: 17px;
+  left: 17px;
+  background: #fffffff0;
+  border-radius: 20px;
+  padding: 7px 10px;
+  color: #3c5733;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+}
+body.premium-mode .published-hotel-view {
+  position: absolute;
+  bottom: 15px;
+  right: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #ffffff70;
+  background: #ffffffd9;
+  border-radius: 50%;
+  color: #244a3c;
+}
+body.premium-mode .published-hotel-copy {
+  padding: 23px 21px;
+}
+body.premium-mode .published-hotel-copy h3 {
+  font-family: "Playfair Display", serif;
+  font-size: 1.45rem;
+  font-weight: 400;
+  line-height: 1.4;
+  margin-bottom: 20px;
+  color: #293e2e;
+  min-height: 2.8em;
+}
+body.premium-mode .published-hotel-copy > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid #e7ecdf;
+  padding-top: 15px;
+}
+body.premium-mode .published-hotel-copy p {
+  font-size: 0.7rem;
+  color: #8a957f;
+  margin: 0;
+}
+body.premium-mode .published-hotel-copy > div > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 0.7rem;
+  color: #3f5d36;
+}
+body.premium-mode .collection-source-note {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  font-size: 0.75rem;
+  color: #829174;
+  margin: 23px 0 0;
+  line-height: 1.8;
+}
+body.premium-mode .collection-source-note > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+body.premium-mode .hotel-facilities {
+  background: #193e30;
+  position: relative;
+  isolation: isolate;
+  margin-top: 12px;
+  overflow: hidden;
+  scroll-margin-top: 150px;
+}
+body.premium-mode .hotel-facilities::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/properties/sansa-by-the-woods.webp") center/cover;
+  opacity: 0.055;
+  z-index: -1;
+}
+body.premium-mode .facilities-inner {
+  max-width: 1240px;
+  margin: auto;
+  padding: 75px 40px;
+}
+body.premium-mode .hotel-facilities .collection-heading {
+  align-items: center;
+  margin-bottom: 45px;
+}
+body.premium-mode .hotel-facilities .collection-heading > div {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  column-gap: 100px;
+  width: 100%;
+}
+body.premium-mode .hotel-facilities .eyebrow {
+  grid-column: 1/-1;
+  color: #c6cdb3;
+}
+body.premium-mode .hotel-facilities .collection-heading h2 {
+  color: #fff;
+  font-size: 2.8rem;
+  margin: 0;
+}
+body.premium-mode .hotel-facilities .collection-heading h2 em {
+  color: #d8bd88;
+}
+body.premium-mode .hotel-facilities .collection-heading > div > p:not(.eyebrow) {
+  color: #c1cfb6;
+  font-size: 0.9rem;
+  align-self: center;
+}
+body.premium-mode .facility-collection-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-left: 1px solid #ffffff1f;
+  border-top: 1px solid #ffffff1f;
+}
+body.premium-mode .facility-collection-card {
+  padding: 28px 25px;
+  border-right: 1px solid #ffffff1f;
+  border-bottom: 1px solid #ffffff1f;
+  transition: background 0.3s;
+}
+body.premium-mode .facility-collection-card > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 1px solid #dfc28b50;
+  border-radius: 50%;
+  color: #d8bc86;
+  margin-bottom: 21px;
+  transition:
+    transform 0.3s,
+    background 0.3s;
+}
+body.premium-mode .facility-collection-card:hover {
+  background: #ffffff05;
+}
+body.premium-mode .facility-collection-card:hover > span {
+  transform: translateY(-5px);
+  background: #ffffff09;
+}
+body.premium-mode .facility-collection-card h3 {
+  font-family: "Playfair Display", serif;
+  color: #f2f3e8;
+  font-size: 1.3rem;
+  font-weight: 400;
+  margin-bottom: 10px;
+}
+body.premium-mode .facility-collection-card > p {
+  font-size: 0.8rem;
+  line-height: 1.8;
+  color: #b3c3a7;
+  margin: 0;
+}
+body.premium-mode .guest-story-layout {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  border-radius: 17px;
+  overflow: hidden;
+  border: 1px solid #e1e7d9;
+  background: #f8f6ed;
+}
+body.premium-mode .guest-story-photo {
+  position: relative;
+  min-height: 500px;
+}
+body.premium-mode .guest-story-photo > img {
+  height: 100%;
+  position: absolute;
+}
+body.premium-mode .guest-story-photo:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 35%, #123728c9);
+}
+body.premium-mode .guest-story-photo > span {
+  position: absolute;
+  left: 35px;
+  right: 25px;
+  bottom: 37px;
+  color: #fff;
+  font-family: "Playfair Display", serif;
+  font-size: 2rem;
+  line-height: 1.35;
+  z-index: 1;
+}
+body.premium-mode .guest-story-photo em {
+  color: #ebd4ad;
+}
+body.premium-mode .guest-quote-card {
+  padding: 45px 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+body.premium-mode .guest-quote-card > svg {
+  color: #c3a16d;
+  margin-bottom: 15px;
+}
+body.premium-mode .guest-quote-kicker {
+  font-size: 0.65rem;
+  letter-spacing: 2px;
+  color: #889478;
+  margin-bottom: 18px;
+}
+body.premium-mode .guest-quote-card blockquote {
+  margin: 0 0 30px;
+  font-family: "Playfair Display", serif;
+  font-size: 2.1rem;
+  line-height: 1.5;
+  color: #304b32;
+  font-weight: 400;
+}
+body.premium-mode .guest-attribution {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+body.premium-mode .guest-initial {
+  width: 47px;
+  height: 47px;
+  background: #e7ecd9;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Playfair Display", serif;
+  font-size: 1.3rem;
+  color: #788d60;
+}
+body.premium-mode .guest-attribution cite {
+  font-style: normal;
+  font-size: 0.95rem;
+  color: #314e31;
+}
+body.premium-mode .guest-attribution p {
+  font-size: 0.7rem;
+  color: #8c977f;
+  margin: 5px 0 0;
+}
+body.premium-mode .guest-review-note {
+  font-size: 0.7rem;
+  color: #8b967f;
+  margin: 25px 0 7px;
+}
+body.premium-mode .guest-source-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.75rem;
+  color: #557147;
+  width: fit-content;
+  border-bottom: 1px solid #bfcbb0;
+  padding-bottom: 4px;
+}
+body.premium-mode .collection-gallery {
+  scroll-margin-top: 150px;
+}
+body.premium-mode .gallery-count {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: #879578;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+body.premium-mode .collection-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 190px;
+  gap: 15px;
+}
+body.premium-mode .collection-gallery-tile {
+  padding: 0;
+  border: 0;
+  background: #edf2e6;
+  border-radius: 12px;
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+}
+body.premium-mode .collection-gallery-tile:first-child {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+body.premium-mode .collection-gallery-tile > img {
+  height: 100%;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.premium-mode .collection-gallery-tile:hover > img {
+  transform: scale(1.05);
+}
+body.premium-mode .collection-gallery-tile:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 35%, #133427b3);
+}
+body.premium-mode .gallery-expand {
+  position: absolute;
+  right: 15px;
+  top: 15px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 32px;
+  height: 32px;
+  background: #ffffff26;
+  border: 1px solid #ffffff60;
+  border-radius: 50%;
+  color: white;
+  z-index: 1;
+  backdrop-filter: blur(6px);
+}
+body.premium-mode .gallery-tile-caption {
+  position: absolute;
+  bottom: 20px;
+  left: 22px;
+  right: 15px;
+  z-index: 1;
+  color: white;
+}
+body.premium-mode .gallery-tile-caption small {
+  font-size: 0.65rem;
+  letter-spacing: 1px;
+  color: #dce6ce;
+  display: block;
+  margin-bottom: 7px;
+}
+body.premium-mode .gallery-tile-caption strong {
+  font-family: "Playfair Display", serif;
+  font-weight: 400;
+  font-size: 1.3rem;
+  line-height: 1.2;
+}
+body.premium-mode .collection-gallery-tile:first-child .gallery-tile-caption strong {
+  font-size: 2rem;
+}
+body.premium-mode .collection-gallery-overlay {
+  background: #071a14e8;
+  backdrop-filter: blur(10px);
+}
+body.premium-mode .collection-gallery-viewer {
+  position: fixed;
+  inset: 4% 8%;
+  z-index: 100;
+  background: #112b22;
+  border: 1px solid #ffffff26;
+  padding: 25px;
+  border-radius: 15px;
+  color: white;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  outline: 0;
+}
+body.premium-mode .collection-viewer-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+body.premium-mode .collection-viewer-heading h2 {
+  font-size: 1.6rem;
+  margin-bottom: 5px;
+}
+body.premium-mode .collection-viewer-heading p {
+  font-size: 0.75rem;
+  color: #adbea3;
+  margin: 0;
+}
+body.premium-mode .collection-viewer-close {
+  padding: 9px;
+  border: 1px solid #ffffff40;
+  background: #ffffff0c;
+  border-radius: 50%;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+body.premium-mode .collection-viewer-photo {
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
+  border-radius: 7px;
+  background: #0b2019;
+}
+body.premium-mode .collection-viewer-controls {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  justify-content: center;
+}
+body.premium-mode .collection-viewer-controls > button {
+  background: #ffffff0c;
+  border: 1px solid #ffffff35;
+  color: white;
+  border-radius: 50%;
+  height: 38px;
+  width: 38px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+body.premium-mode .collection-viewer-controls > span {
+  font-size: 0.85rem;
+  min-width: 45px;
+  text-align: center;
+  color: #d5dec9;
+}
+body.premium-mode .collection-viewer-controls > a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.8rem;
+  color: #d9c494;
+  padding: 8px 12px;
+  border: 1px solid #d9c49450;
+  border-radius: 20px;
+  margin-left: 20px;
+}
+@media (max-width: 1000px) {
+  body.premium-mode .collection-heading h2 {
+    font-size: 2.6rem;
+  }
+  body.premium-mode .published-hotels-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.premium-mode .published-hotel-copy h3 {
+    min-height: 0;
+    font-size: 1.4rem;
+  }
+  body.premium-mode .hotel-facilities .collection-heading > div {
+    column-gap: 35px;
+  }
+  body.premium-mode .hotel-facilities .collection-heading h2 {
+    font-size: 2.4rem;
+  }
+  body.premium-mode .facility-collection-card {
+    padding: 25px 20px;
+  }
+  body.premium-mode .guest-quote-card {
+    padding: 30px;
+  }
+  body.premium-mode .guest-quote-card blockquote {
+    font-size: 1.8rem;
+  }
+  body.premium-mode .guest-story-photo > span {
+    font-size: 1.7rem;
+    left: 25px;
+  }
+  body.premium-mode .collection-gallery-grid {
+    grid-auto-rows: 160px;
+  }
+  body.premium-mode .gallery-tile-caption {
+    left: 17px;
+  }
+  body.premium-mode .gallery-tile-caption strong {
+    font-size: 1.1rem;
+  }
+}
+@media (max-width: 600px) {
+  body.premium-mode .collection-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 22px;
+    margin-bottom: 27px;
+  }
+  body.premium-mode .collection-heading h2 {
+    font-size: 2.4rem;
+    letter-spacing: -0.7px;
+    margin-bottom: 16px;
+  }
+  body.premium-mode .collection-heading .eyebrow {
+    font-size: 0.6rem;
+    line-height: 1.8;
+    letter-spacing: 1.8px;
+  }
+  body.premium-mode .collection-heading > div > p:not(.eyebrow) {
+    font-size: 0.875rem;
+  }
+  body.premium-mode .collection-cta {
+    font-size: 0.8rem;
+    padding: 12px 16px;
+  }
+  body.premium-mode .hotel-collection-tools {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  body.premium-mode .hotel-location-filters {
+    gap: 7px;
+  }
+  body.premium-mode .hotel-location-filters > button {
+    font-size: 0.75rem;
+    padding: 9px 11px;
+    gap: 4px;
+  }
+  body.premium-mode .hotel-location-filters > button svg {
+    width: 13px;
+  }
+  body.premium-mode .hotel-collection-tools > span {
+    font-size: 0.75rem;
+  }
+  body.premium-mode .published-hotels-grid {
+    grid-template-columns: 1fr;
+    gap: 23px;
+  }
+  body.premium-mode .published-hotel-image {
+    height: 255px;
+  }
+  body.premium-mode .published-hotel-copy {
+    padding: 22px;
+  }
+  body.premium-mode .published-hotel-copy h3 {
+    font-size: 1.55rem;
+    margin-bottom: 18px;
+  }
+  body.premium-mode .published-hotel-copy p,
+body.premium-mode .published-hotel-copy > div > span {
+    font-size: 0.75rem;
+  }
+  body.premium-mode .collection-source-note {
+    font-size: 0.75rem;
+    line-height: 1.7;
+  }
+  body.premium-mode .facilities-inner {
+    padding: 48px 22px;
+  }
+  body.premium-mode .hotel-facilities .collection-heading > div {
+    display: block;
+  }
+  body.premium-mode .hotel-facilities .collection-heading h2 {
+    font-size: 2.3rem;
+    margin-bottom: 22px;
+  }
+  body.premium-mode .hotel-facilities .collection-heading > div > p:not(.eyebrow) {
+    font-size: 0.875rem;
+  }
+  body.premium-mode .hotel-facilities .collection-heading {
+    margin-bottom: 30px;
+  }
+  body.premium-mode .facility-collection-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body.premium-mode .facility-collection-card {
+    padding: 23px 17px;
+  }
+  body.premium-mode .facility-collection-card > span {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 17px;
+  }
+  body.premium-mode .facility-collection-card h3 {
+    font-size: 1.15rem;
+    line-height: 1.4;
+  }
+  body.premium-mode .facility-collection-card > p {
+    font-size: 0.75rem;
+    line-height: 1.8;
+  }
+  body.premium-mode .guest-story-layout {
+    grid-template-columns: 1fr;
+  }
+  body.premium-mode .guest-story-photo {
+    min-height: 310px;
+  }
+  body.premium-mode .guest-story-photo > span {
+    font-size: 1.7rem;
+    left: 25px;
+    bottom: 25px;
+  }
+  body.premium-mode .guest-quote-card {
+    padding: 30px 25px;
+  }
+  body.premium-mode .guest-quote-card blockquote {
+    font-size: 1.8rem;
+    margin-bottom: 25px;
+  }
+  body.premium-mode .guest-review-note {
+    font-size: 0.75rem;
+    line-height: 1.8;
+  }
+  body.premium-mode .guest-attribution p {
+    font-size: 0.7rem;
+  }
+  body.premium-mode .collection-gallery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 190px;
+    gap: 12px;
+  }
+  body.premium-mode .collection-gallery-tile:first-child {
+    grid-column: span 2;
+    grid-row: span 1;
+  }
+  body.premium-mode .collection-gallery-tile:last-child {
+    grid-column: span 2;
+  }
+  body.premium-mode .gallery-tile-caption {
+    left: 14px;
+    bottom: 15px;
+  }
+  body.premium-mode .gallery-tile-caption strong,
+body.premium-mode .collection-gallery-tile:first-child .gallery-tile-caption strong {
+    font-size: 1.15rem;
+  }
+  body.premium-mode .gallery-tile-caption small {
+    font-size: 0.6rem;
+  }
+  body.premium-mode .gallery-expand {
+    width: 28px;
+    height: 28px;
+    top: 12px;
+    right: 12px;
+  }
+  body.premium-mode .gallery-expand > svg {
+    width: 15px;
+  }
+  body.premium-mode .gallery-count {
+    font-size: 0.75rem;
+  }
+  body.premium-mode .collection-gallery-viewer {
+    inset: 4% 12px;
+    padding: 17px;
+    gap: 15px;
+  }
+  body.premium-mode .collection-viewer-heading h2 {
+    font-size: 1.3rem;
+  }
+  body.premium-mode .collection-viewer-heading p {
+    font-size: 0.7rem;
+    line-height: 1.6;
+  }
+  body.premium-mode .collection-viewer-controls {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  body.premium-mode .collection-viewer-controls > a {
+    font-size: 0.75rem;
+    margin-left: 3px;
+  }
+  body.premium-mode .collection-viewer-controls > button {
+    width: 35px;
+    height: 35px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.premium-mode .published-hotel:hover .published-hotel-image > img,
+body.premium-mode .collection-gallery-tile:hover > img,
+body.premium-mode .facility-collection-card:hover > span {
+    transform: none;
+  }
+}

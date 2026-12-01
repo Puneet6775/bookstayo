@@ -1,0 +1,14 @@
+body.premium-mode .destination-autocomplete{position:relative;min-width:0}
+body.premium-mode .destination-autocomplete:focus-within{z-index:40}
+body.premium-mode .destination-autocomplete .destination-suggestions{position:absolute;top:calc(100% + 16px);left:0;width:max(100%,310px);max-width:calc(100vw - 48px);max-height:360px;overflow:auto;background:#fff;border:1px solid #d8e5d6;border-radius:14px;box-shadow:0 16px 44px #183b2526;padding:7px;z-index:50;overscroll-behavior:contain}
+body.premium-mode .destination-autocomplete .destination-suggestions button{display:flex;align-items:center;gap:12px;text-align:left;width:100%;border:0;border-radius:9px;padding:13px;background:transparent;color:#31573c;min-height:58px;cursor:pointer}
+body.premium-mode .destination-autocomplete .destination-suggestions button:hover,body.premium-mode .destination-autocomplete .destination-suggestions button[aria-selected=true]{background:#edf4e8;color:#20472d}
+body.premium-mode .destination-suggestions button>svg{flex-shrink:0}
+body.premium-mode .destination-suggestions strong{display:block;font-size:15px;line-height:1.5;font-weight:600;letter-spacing:0}
+body.premium-mode .destination-suggestions small{display:block;color:#73836d;font-size:12px;line-height:1.5;margin-top:2px;letter-spacing:0}
+body.premium-mode .destination-suggestions p{display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.6;padding:12px;color:#71816a;margin:0}
+body.premium-mode .search-fields .destination-autocomplete>input:focus{outline:2px solid #4c8056;outline-offset:3px;border-radius:5px;background:#f7faf5}
+body.premium-mode .hotel-local-search:focus-within{border-color:#4c8056;box-shadow:0 0 0 3px #4c805619}
+body.premium-mode .hotel-local-search>input:focus,body.premium-mode .hotel-local-search>input:focus-visible{outline:none;box-shadow:none}
+body.premium-mode .search-form,body.premium-mode .search-fields{overflow:visible}
+@media(max-width:650px){body.premium-mode .destination-autocomplete .destination-suggestions{top:calc(100% + 5px);width:100%;max-width:100%;max-height:280px}}

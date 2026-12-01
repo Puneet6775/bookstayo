@@ -1,0 +1,271 @@
+/* Motion enhances content; nothing is hidden while waiting for JavaScript. */
+body.premium-mode .motion-experience {
+  position: relative;
+  isolation: isolate;
+}
+body.premium-mode .travel-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+body.premium-mode .drifting-leaf {
+  position: absolute;
+  stroke-width: 1;
+  opacity: 0.16;
+  color: #809e70;
+  width: 55px;
+  height: 55px;
+  animation: premium-leaf-drift 12s ease-in-out infinite;
+  will-change: transform;
+}
+body.premium-mode .leaf-one {
+  top: 24%;
+  right: 2%;
+  transform: rotate(-25deg);
+  animation-delay: -3s;
+}
+body.premium-mode .leaf-two {
+  top: 45%;
+  left: 1.5%;
+  width: 65px;
+  height: 65px;
+  color: #b68c57;
+  animation-duration: 15s;
+  animation-delay: -7s;
+}
+body.premium-mode .leaf-three {
+  top: 68%;
+  right: 2.5%;
+  width: 75px;
+  height: 75px;
+  animation-duration: 18s;
+  animation-delay: -4s;
+}
+body.premium-mode .leaf-four {
+  top: 86%;
+  left: 2%;
+  color: #b68c57;
+  width: 40px;
+  height: 40px;
+  animation-duration: 14s;
+}
+@keyframes premium-leaf-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-20deg);
+  }
+  35% {
+    transform: translate3d(13px, -26px, 0) rotate(2deg);
+  }
+  70% {
+    transform: translate3d(-7px, -10px, 0) rotate(-9deg);
+  }
+}
+body.premium-mode .motion-control {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border: 1px solid #cddbc4;
+  border-radius: 24px;
+  background: #fffffff0;
+  color: #617655;
+  box-shadow: 0 4px 20px #163c2712;
+  backdrop-filter: blur(12px);
+  font-size: 0.7rem;
+  transition:
+    box-shadow 0.2s,
+    background 0.2s;
+}
+body.premium-mode .motion-control:hover {
+  background: #f4f8ed;
+  box-shadow: 0 7px 24px #163c2720;
+}
+body.premium-mode .effects-paused .drifting-leaf,
+body.premium-mode .effects-paused .editorial::after,
+body.premium-mode .effects-paused .contact-banner::after {
+  animation-play-state: paused;
+}
+body.premium-mode .editorial {
+  position: relative;
+  isolation: isolate;
+}
+body.premium-mode .editorial::after {
+  content: "";
+  position: absolute;
+  right: -30px;
+  top: 18%;
+  width: 180px;
+  height: 180px;
+  border: 1px solid #9bb68440;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -1;
+  animation: premium-halo-breathe 10s ease-in-out infinite;
+}
+@keyframes premium-halo-breathe {
+  0%,
+  100% {
+    transform: scale(0.85) translateY(0);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.13) translateY(-18px);
+    opacity: 0.8;
+  }
+}
+body.premium-mode .contact-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+body.premium-mode .contact-banner::after {
+  content: "";
+  width: 260px;
+  height: 260px;
+  position: absolute;
+  right: 20%;
+  top: -160px;
+  border: 1px solid #a1b18a60;
+  border-radius: 50%;
+  z-index: -1;
+  pointer-events: none;
+  animation: premium-halo-breathe 12s ease-in-out infinite;
+}
+body.premium-mode .motion-experience .benefit-card > svg,
+body.premium-mode .motion-experience .method-icon svg,
+body.premium-mode .motion-experience .account-symbol svg {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.premium-mode .motion-experience .benefit-card:hover > svg,
+body.premium-mode .motion-experience .contact-method:hover .method-icon svg {
+  transform: translateY(-4px) rotate(-8deg);
+}
+body.premium-mode .motion-experience .page .button,
+body.premium-mode .motion-experience .editorial .button,
+body.premium-mode .motion-experience .contact-banner .button {
+  transition:
+    transform 0.22s,
+    box-shadow 0.22s,
+    background 0.22s;
+}
+body.premium-mode .motion-experience .page .button:hover,
+body.premium-mode .motion-experience .editorial .button:hover,
+body.premium-mode .motion-experience .contact-banner .button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 9px 23px -8px #244a3c50;
+}
+body.premium-mode .motion-experience .page .button:active {
+  transform: translateY(0) scale(0.98);
+}
+body.premium-mode .motion-experience .destination-links a:hover > svg {
+  animation: premium-map-pin-bounce 0.45s ease;
+}
+@keyframes premium-map-pin-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-4px);
+  }
+}
+body.premium-mode .motion-experience .room-option {
+  transition:
+    background 0.3s,
+    border-color 0.3s,
+    box-shadow 0.3s,
+    transform 0.3s;
+}
+body.premium-mode .motion-experience .room-option:hover {
+  transform: translateX(3px);
+}
+body.premium-mode .motion-experience .room-option input {
+  transition: transform 0.2s;
+}
+body.premium-mode .motion-experience .room-option input:checked {
+  transform: scale(1.12);
+}
+body.premium-mode .motion-experience .gallery > img {
+  transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+body.premium-mode .motion-experience .gallery > img:hover {
+  transform: scale(1.035);
+}
+body.premium-mode .motion-experience .question-list details[open] > p {
+  animation: premium-answer-appear 0.3s ease-out;
+}
+@keyframes premium-answer-appear {
+  from {
+    opacity: 0.6;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+body.premium-mode .effects-paused .question-list details[open] > p {
+  animation: none;
+}
+body.premium-mode .effects-paused .benefit-card:hover > svg,
+body.premium-mode .effects-paused .contact-method:hover .method-icon svg,
+body.premium-mode .effects-paused .gallery > img:hover,
+body.premium-mode .effects-paused .room-option:hover {
+  transform: none;
+}
+@media (max-width: 600px) {
+  body.premium-mode .drifting-leaf {
+    width: 35px;
+    height: 35px;
+    opacity: 0.1;
+  }
+  body.premium-mode .leaf-two {
+    left: -10px;
+    width: 45px;
+    height: 45px;
+  }
+  body.premium-mode .leaf-three {
+    right: -10px;
+    width: 50px;
+    height: 50px;
+  }
+  body.premium-mode .motion-control {
+    bottom: 12px;
+    right: 12px;
+    padding: 10px;
+    font-size: 0.65rem;
+  }
+  body.premium-mode .motion-control > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.premium-mode .drifting-leaf {
+    animation: none;
+    will-change: auto;
+  }
+  body.premium-mode .motion-control {
+    display: none;
+  }
+  body.premium-mode .editorial::after,
+body.premium-mode .contact-banner::after {
+    animation: none;
+  }
+  body.premium-mode .motion-experience .gallery > img:hover,
+body.premium-mode .motion-experience .room-option:hover,
+body.premium-mode .motion-experience .benefit-card:hover > svg,
+body.premium-mode .motion-experience .contact-method:hover .method-icon svg {
+    transform: none;
+  }
+  body.premium-mode .motion-experience .destination-links a:hover > svg,
+body.premium-mode .motion-experience .question-list details[open] > p {
+    animation: none;
+  }
+}

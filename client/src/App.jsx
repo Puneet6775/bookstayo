@@ -27,6 +27,7 @@ import { StaffPage } from './pages/StaffPage';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { WebsiteManagerPage } from './pages/WebsiteManagerPage';
 import { HotelsPage } from './pages/HotelsPage';
 import { QuotationsPage } from './pages/QuotationsPage';
 
@@ -129,12 +130,7 @@ export default function App() {
 
   useEffect(() => {
     if (!adminUser) return undefined;
-    const socketUrl = import.meta.env.VITE_SOCKET_URL ||
-      (window.location.hostname === 'crm.bookstayo.com'
-        ? 'https://server.crm.bookstayo.com'
-        : (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-        ? 'http://localhost:5000'
-        : window.location.origin);
+    const socketUrl = import.meta.env.VITE_SOCKET_URL || (import.meta.env.VITE_API_BASE_URL?.startsWith('http') ? new URL(import.meta.env.VITE_API_BASE_URL).origin : window.location.origin);
     const socket = io(socketUrl, {
       auth: { token: authStorage.getToken() },
       transports: ['websocket', 'polling']
@@ -213,6 +209,7 @@ export default function App() {
       'billing': 'billing.view',
       'reports': 'reports.view',
       'hotels': '*',
+      'website': 'hotel_settings.view',
       'marketing': '*',
       'staff': 'users.manage',
       'settings': 'hotel_settings.view'
@@ -576,6 +573,8 @@ export default function App() {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
       queryClient.invalidateQueries({ queryKey: ['hotels'] });
+      queryClient.invalidateQueries({ queryKey: ['website-admin'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
       if (variables?.intent === 'sold-out') {
         showToast.success('Sold Out. Every room is booked.');
       } else if (variables?.intent === 'open') {
@@ -1114,6 +1113,8 @@ export default function App() {
       booked: Number(type.booked) || 0,
       soldOut: Boolean(type.soldOut),
       soldOutManual: Boolean(type.soldOut),
+      discountPercent: type.discountPercent??0,
+      nightlyBeforeDiscount:type.nightlyBeforeDiscount,
       weekdayRate: type.weekdayRate ?? null,
       weekendRate: type.weekendRate ?? null,
       status: type.soldOut ? 'Sold Out' : 'Available',
@@ -1413,6 +1414,9 @@ export default function App() {
                 }}
                 onUpdateRoomStatus={(number, status) => updateHousekeepingMutation.mutate({ number, data: { status } })}
                 canManageInventory={hasPermission(adminUser, 'rooms.edit')}
+                canEditRates={hasPermission(adminUser, 'rates.edit')}
+                inventorySaving={saveRoomControlMutation.isPending}
+                onSaveRates={(room,rates)=>saveRoomControlMutation.mutateAsync({hotelId:room.hotelId,hotelName:room.hotelName,optionValueId:room.optionValueId,roomType:room.type,roomNumber:room.number,...rates})}
                 onToggleSoldOut={(room) => {
                   const total = Math.max(0, Number(room.quantity) || 0);
                   const fullyBooked = Number(room.available) <= 0 && Number(room.blocked || 0) === 0;
@@ -1674,6 +1678,7 @@ export default function App() {
               }}
             />
           )}
+          {currentModule === 'website' && hasPermission(adminUser,'hotel_settings.view') && <WebsiteManagerPage adminUser={adminUser}/>}
           {currentModule === 'documents' && <DocumentsPage />}
           {currentModule === 'audit-log' && isSuperadmin && (
             isAuditLoading ? (
@@ -1721,7 +1726,9 @@ export default function App() {
       <RoomDrawer
         isOpen={roomDrawerOpen}
         onClose={() => setRoomDrawerOpen(false)}
-        room={selectedRoom}
+        room={currentRooms.find(r=>r.number===selectedRoom?.number)||selectedRoom}
+        canEditRates={hasPermission(adminUser, 'rates.edit')}
+        onSaveRates={(room,rates)=>saveRoomControlMutation.mutateAsync({hotelId:room.hotelId,hotelName:room.hotelName,optionValueId:room.optionValueId,roomType:room.type,roomNumber:room.number,...rates})}
         stayDates={stayDates}
         onMarkClean={(number, cleanliness) => {
           updateHousekeepingMutation.mutate({ number, data: { cleanliness } });

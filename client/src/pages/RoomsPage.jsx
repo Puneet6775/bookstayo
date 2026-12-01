@@ -1,3 +1,4 @@
+import { RoomPriceEditor } from '../components/common/RoomPriceEditor';
 import React, { useState, useEffect } from 'react';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
@@ -35,7 +36,10 @@ export function RoomsPage({
   onUpdateRoomStatus,
   canManageInventory = false,
   onToggleSoldOut,
-  onSaveInventory
+  onSaveInventory,
+  canEditRates=false,
+  onSaveRates,
+  inventorySaving=false
 }) {
   // Active hotel filter: defaults to selectedHotelName or 'ALL'
   const [hotelFilter, setHotelFilter] = useState(selectedHotelName || 'ALL');
@@ -577,6 +581,7 @@ export function RoomsPage({
                       canManageInventory={canManageInventory}
                       onToggleSoldOut={onToggleSoldOut}
                       onSaveInventory={onSaveInventory}
+              canEditRates={canEditRates} onSaveRates={onSaveRates} inventorySaving={inventorySaving}
                     />
                   ))}
                 </div>
@@ -598,6 +603,7 @@ export function RoomsPage({
               canManageInventory={canManageInventory}
               onToggleSoldOut={onToggleSoldOut}
               onSaveInventory={onSaveInventory}
+              canEditRates={canEditRates} onSaveRates={onSaveRates} inventorySaving={inventorySaving}
             />
           ))}
         </div>
@@ -607,15 +613,15 @@ export function RoomsPage({
 }
 
 // ─── Individual Room Card Component ──────────────────────────────────────────
-function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canManageInventory, onToggleSoldOut, onSaveInventory }) {
+function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canManageInventory, onToggleSoldOut, onSaveInventory, canEditRates, onSaveRates, inventorySaving }) {
   const pricePerNight = Number(room.basePrice || 0);
   const taxRate = room.taxRate ?? (pricePerNight > 7500 ? 18 : 12);
   const taxPerNight = room.taxAmount != null ? Number(room.taxAmount) : Math.round(pricePerNight * (taxRate / 100));
   const totalPricePerNight = room.totalPrice != null ? Number(room.totalPrice) : (pricePerNight + taxPerNight);
 
-  const baseStayPrice = pricePerNight * nights;
-  const stayTax = taxPerNight * nights;
-  const totalStayPrice = totalPricePerNight * nights;
+  const baseStayPrice = room.staySubtotal != null ? Number(room.staySubtotal) : pricePerNight * nights;
+  const stayTax = Math.round(baseStayPrice * taxRate / 100);
+  const totalStayPrice = baseStayPrice + stayTax;
 
   const isAvailable = (room.available != null ? room.available > 0 : room.status === 'Available');
   const availableCount = room.available != null ? room.available : (room.status === 'Available' ? (room.quantity || 1) : 0);
@@ -716,6 +722,8 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canMa
           </div>
         </div>
 
+        {Number(room.discountPercent)>0&&<p className="text-xs font-bold text-emerald-700">{room.discountPercent}% discount applied · Regular ₹{Number(room.nightlyBeforeDiscount).toLocaleString('en-IN')} / night</p>}
+        {canEditRates&&<RoomPriceEditor room={room} onSave={onSaveRates}/>}
         {/* Rate Plans preview if available */}
         {room.ratePlans && room.ratePlans.length > 0 && (
           <div className="px-2.5 py-1.5 bg-lime-50/70 border border-lime-200/60 rounded-xl text-[10px] space-y-0.5">
@@ -759,6 +767,7 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canMa
           <div onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
+              disabled={inventorySaving}
               onClick={() => onToggleSoldOut && onToggleSoldOut(room)}
               className={`w-full py-2 rounded-xl text-xs font-black transition-all ${
                 Number(room.available) <= 0 && Number(room.blocked || 0) === 0
