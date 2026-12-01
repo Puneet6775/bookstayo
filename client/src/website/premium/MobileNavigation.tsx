@@ -25,5 +25,5 @@ export function MobileBookingShortcut(){
   const observer=new IntersectionObserver(([entry])=>setNearBooking(entry.isIntersecting),{threshold:0});
   observer.observe(target);return()=>observer.disconnect();
  },[]);
- return <a className={`mobile-booking-shortcut${nearBooking?' is-near-booking':''}`} href="#stay-booking"><BedDouble size={18}/>Dates &amp; booking</a>;
+ return <a className={`mobile-booking-shortcut${nearBooking?' is-near-booking':''}`} href="#stay-booking"><BedDouble size={18}/>Booking summary</a>;
 }

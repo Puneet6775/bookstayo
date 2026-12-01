@@ -2,7 +2,7 @@ import { HotelResults } from "./HotelResults";
 import {destinationImage} from '../../../../shared/destinationImages.mjs';
 import { PropertyInformation, RoomMore } from "./PropertyInformation";
 import { Instagram, Facebook } from "./SocialIcons";
-import { PremiumProvider, usePremium } from "./CRMContext";
+import { PremiumProvider, usePremium, useLiveProperty } from "./CRMContext";
 import { PremiumCheckout, FindBooking, EnquiryForm, Trips, TripDetail, ContentPage } from "./Commerce";
 import {
   OurHotels,
@@ -20,6 +20,7 @@ import { PropertyGallery } from "./PropertyGallery";
 import { matchesPlace, normalizePlace, normalizeAmenity } from "../../../../shared/catalogue.mjs";
 import "./catalogue.css";
 import { BookingPanel } from "./BookingPanel";
+import {StayDateFields,stayValuesFromSearch} from "./StayDateFields";
 import {CompanyDetails} from "./CompanyDetails";
 import {AboutPage} from "./AboutPage";
 import { AssistDock } from "./Concierge";
@@ -472,7 +473,13 @@ function Detail() {
     refetch: () => Promise<unknown>;
   } = usePremium();
   const { id } = useParams();
-  const p = properties.find((x) => x.id === id);
+  const [stayParams]=useSearchParams();
+  const staySearch=stayParams.toString();
+  const [stayValues,setStayValues]=useState(()=>stayValuesFromSearch(stayParams));
+  useEffect(()=>setStayValues(stayValuesFromSearch(new URLSearchParams(staySearch))),[id,staySearch]);
+  const baseProperty = properties.find((x) => x.id === id);
+  const availability=useLiveProperty(baseProperty?.slug||id||'',stayValues);
+  const p=baseProperty&&availability.property?{...baseProperty,roomTypes:availability.property.roomTypes}:baseProperty;
   const [room, setRoom] = useState("");
   useEffect(()=>setRoom(""),[id]);
   if(isPending)return <section className="section page empty" role="status">Finding your stay…</section>;
@@ -493,7 +500,8 @@ function Detail() {
         <MapPin size={17} />
         {p.address || p.destination || "Ask us about this location"}
       </p>
-      <PropertyGallery key={p.id} property={p} />
+      <section className="mobile-stay-dates" aria-labelledby="mobile-stay-dates-title"><h2 id="mobile-stay-dates-title">Plan your stay</h2><StayDateFields values={stayValues} onChange={setStayValues}/></section>
+      <div className="detail-property-gallery"><PropertyGallery key={p.id} property={p} /></div>
       <div className="notice">
         Choose your dates to check availability. Review the final price and property terms before reserving.
       </div>
@@ -517,11 +525,15 @@ function Detail() {
       </nav>
       <MobileBookingShortcut/>
       <div className="detail-layout">
-        <div>
+        <div className="detail-primary">
+         <div className="property-details-content">
           <PropertyInformation key={p.id} property={p}/>
           {(p.videos||[]).length>0&&<section className="hotel-detail-card"><h2>A glimpse of your stay</h2>{p.videos?.map(src=><video key={src} src={src} controls preload="metadata" style={{width:"100%",borderRadius:12,margin:"20px 0"}}/>)}</section>}
-          <section className="hotel-detail-card hotel-room-section">
-          <h2 id="rooms">Room to unwind.</h2>
+         </div>
+          <section className="hotel-detail-card hotel-room-section" aria-busy={availability.isFetching}>
+          <h2 id="rooms">Choose your room</h2>
+          {availability.isFetching&&<p role="status">Updating prices and availability for your stay…</p>}
+          {availability.isError&&<p role="alert">We couldn’t update availability. <button className="hotel-more-link" onClick={()=>availability.refetch()}>Try again</button></p>}
           {!p.roomTypes.length&&<div className="room-enquiry"><h3>Your stay, arranged with the team.</h3><p>Contact us for accommodation options, the latest rates and availability.</p><Link className="text-link" to={`/contact?property=${p.slug}&propertyName=${encodeURIComponent(p.name)}`}>Enquire about this property</Link></div>}
           {p.roomTypes.map((type) => { const r = type.name; return (
             <div className="hotel-room-card" key={r}><label className="room-option">
@@ -540,7 +552,7 @@ function Detail() {
             </label><RoomMore room={type}/></div>
           ); })}</section>
         </div>
-        <div id="stay-booking" className="booking-panel-anchor"><BookingPanel key={p.id} property={p} room={room || p.roomTypes[0]?.name || ""} /></div>
+        <div id="stay-booking" className="booking-panel-anchor"><BookingPanel key={p.id} property={p} room={room || p.roomTypes[0]?.name || ""} values={stayValues} onChange={setStayValues} /></div>
       </div>
       {!!p.destination&&<section className="related-stays" aria-labelledby="related-stays-title"><div className="section-head"><div><p className="eyebrow">STAY A LITTLE CLOSER</p><h2 id="related-stays-title">More stays in {p.destination}</h2><p>Explore other BookStayo properties in the same destination.</p></div><Link className="text-link" to={`/destinations/${encodeURIComponent(p.destination)}`}>Explore {p.destination}</Link></div>{properties.some(x=>x.id!==p.id&&normalizePlace(x.destination)===normalizePlace(p.destination)) ? <div className="property-grid">{properties.filter(x=>x.id!==p.id&&normalizePlace(x.destination)===normalizePlace(p.destination)).slice(0,3).map(x=><PropertyCard key={x.id} p={x}/>)}</div> : <p>Looking for another option nearby? <Link className="text-link" to={`/contact?propertyName=${encodeURIComponent(`stays near ${p.name}`)}`}>Ask our local team</Link></p>}</section>}
     </section>

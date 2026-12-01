@@ -64,3 +64,26 @@ body.premium-mode .booking-panel-anchor{min-width:0;scroll-margin-top:100px}
 }
 html.lenis body.premium-mode .booking-panel-anchor{scroll-margin-top:0}
 body.premium-mode .mobile-booking-shortcut.is-near-booking{display:none}
+/* On phones: dates and guests, room choice, booking summary, property information. */
+body.premium-mode .mobile-stay-dates{display:none}
+body.premium-mode .property-details-content{display:flex;flex-direction:column;gap:22px;min-width:0}
+@media(max-width:700px){
+ body.premium-mode .hotel-detail-page{display:flex;flex-direction:column}
+ body.premium-mode .hotel-detail-page>.journey-steps{display:none}
+ body.premium-mode .hotel-detail-page>.mobile-stay-dates{display:block;order:1;padding:20px;margin:12px 0 22px;border:1px solid #dce5dc;border-radius:18px;background:#f3f7ee}
+ body.premium-mode .mobile-stay-dates h2{font-size:24px;margin:0 0 18px}
+ body.premium-mode .mobile-stay-dates .panel-fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 10px}
+ body.premium-mode .mobile-stay-dates label{grid-column:span 3;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#4f6759;min-width:0}
+ body.premium-mode .mobile-stay-dates label:nth-child(n+3){grid-column:span 2}
+ body.premium-mode .mobile-stay-dates input{min-width:0;max-width:100%;width:100%;min-height:48px;background:white;border:1px solid #d3dfcb;border-radius:10px;padding:10px;color:#233a30;box-sizing:border-box}
+ body.premium-mode .hotel-detail-page .detail-layout,body.premium-mode .hotel-detail-page .detail-layout>.detail-primary{display:contents}
+ body.premium-mode .hotel-detail-page .hotel-room-section{order:2;margin:0 0 22px}
+ body.premium-mode .hotel-detail-page .booking-panel-anchor{order:3;margin-bottom:28px}
+ body.premium-mode .hotel-detail-page .booking-panel-date-fields{display:none}
+ body.premium-mode .hotel-detail-page>.detail-property-gallery{order:4;margin-bottom:22px}
+ body.premium-mode .hotel-detail-page>.property-tabs{order:5;margin-bottom:22px}
+ body.premium-mode .hotel-detail-page .property-details-content{order:6}
+ body.premium-mode .hotel-detail-page>.related-stays{order:7}
+ body.premium-mode .hotel-detail-page>.notice{display:none}
+ body.premium-mode .hotel-detail-page>.mobile-booking-shortcut{order:8}
+}
