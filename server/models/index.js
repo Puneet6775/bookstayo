@@ -103,6 +103,7 @@ const BookingSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   guest: { type: String, required: true },
   websiteRequestKey: { type: String, unique: true, sparse: true },
+  holdExpiresAt: { type: Date, default: null },
   guestId: { type: String },
   email: { type: String },
   phone: { type: String },

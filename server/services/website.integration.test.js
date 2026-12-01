@@ -81,7 +81,7 @@ test('one database: CMS, private settings, website checkout, CRM stock and simul
   const captured=await call('/website/hotels?destination=mussoorie');
   assert.equal(captured.status,200);assert.equal(captured.data.length,1);
   assert.equal(captured.data[0].roomTypes[0].nightly,6500,'Imported rates remain visible');
-  assert.equal(captured.data[0].roomTypes[0].bookingEnabled,false);assert.equal(captured.data[0].roomTypes[0].available,0,'Unreviewed inventory is not sold');
+  assert.equal(captured.data[0].roomTypes[0].bookingEnabled,true);assert.equal(captured.data[0].roomTypes[0].available,4,'Dated inventory is sold without a separate availability request');
   assert.equal(captured.data[0].galleryCategories[0].name,'Exterior');assert.ok(!JSON.stringify(captured).includes('DO-NOT-EXPOSE'));
   const lake=(await call('/website/hotels?destination=Nanital')).data;assert.equal(lake.length,1,'City aliases match the same catalogue');assert.equal(lake[0].price,3900,'A property without room types displays its CRM starting price');
   const lakeEdit={...property,name:'Lake Test Lodge',slug:'lake-test-lodge',destination:'Nainital',address:'',description:'',policies:'',allowPayAtProperty:false,startingPrice:4400};
@@ -90,7 +90,7 @@ test('one database: CMS, private settings, website checkout, CRM stock and simul
   assert.equal((await call('/website/hotels?destination=hunters')).data.length,1,'Property name searches work');
   const request=await call('/website/enquiries',{body:{...guest,slug:'hunters-test-lodge',checkin:'2099-01-01',checkout:'2099-01-03',rooms:2,message:'Please confirm Forest room.'}});
   assert.equal(request.status,201);const requestLead=await models.Lead.findOne({id:request.data.reference}).lean();assert.equal(requestLead.hotelId,2);assert.equal(requestLead.roomsNeeded,2);assert.equal(requestLead.targetDates,'2099-01-01 to 2099-01-03');
-  assert.equal((await call('/website/quote',{body:{...body,slug:'hunters-test-lodge',roomTypeId:200}})).status,409);
+  assert.equal((await call('/website/quote',{body:{...body,slug:'hunters-test-lodge',roomTypeId:200}})).status,200);
   const control={hotelId:2,roomType:'Forest room',optionValueId:200,totalRooms:4,blockedRooms:0};
   const beforeToggle=await models.Booking.countDocuments();
   for(let cycle=0;cycle<3;cycle++){

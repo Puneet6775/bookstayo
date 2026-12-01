@@ -34,6 +34,12 @@ test('a manual availability counter cannot reopen rooms blocked for maintenance'
  assert.equal(row.available,0);
 });
 
-test('imported inventory cannot be sold before its details have been reviewed',()=>{
- const [row]=shapeInventory([hotel],[{...room,sourceData:{importReviewPending:true}}],[],[],{checkin:'2099-01-01',checkout:'2099-01-02'});assert.equal(row.available,0);assert.equal(row.importReviewPending,true);assert.equal(row.booked,0,'Pending review must not inflate occupancy');
+test('a live payment hold blocks the room and an expired hold does not',()=>{
+ const live={...b('2099-01-01','2099-01-02'),paymentStatus:'PENDING',holdExpiresAt:new Date(Date.now()+60000)};
+ const expired={...b('2099-01-01','2099-01-02'),paymentStatus:'PENDING',holdExpiresAt:new Date(Date.now()-1000)};
+ assert.equal(shapeInventory([hotel],[room],[],[live],{checkin:'2099-01-01',checkout:'2099-01-02'})[0].available,2);
+ assert.equal(shapeInventory([hotel],[room],[],[expired],{checkin:'2099-01-01',checkout:'2099-01-02'})[0].available,3);
+});
+test('a review flag does not hide rooms that are free on the selected dates',()=>{
+ const [row]=shapeInventory([hotel],[{...room,sourceData:{importReviewPending:true}}],[],[],{checkin:'2099-01-01',checkout:'2099-01-02'});assert.equal(row.available,3);assert.equal(row.importReviewPending,true);assert.equal(row.booked,0,'Pending review must not inflate occupancy');
 });

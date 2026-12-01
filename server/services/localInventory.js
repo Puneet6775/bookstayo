@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Hotel, Room, Booking, InventoryLock } from '../models/index.js';
+import { Hotel, Room, Booking, InventoryLock, Payment } from '../models/index.js';
 import { applyControlToRoom, findControl, eachNight, stayRate } from './roomControls.js';
 import { RoomControl } from '../models/index.js';
 import { todayISO } from './bookstayoMappers.js';
@@ -16,6 +16,16 @@ export function typeId(name) {
   for (const c of String(name)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
   return (hash >>> 0) || 1;
 }
+const holdStillOpen = booking => booking.paymentStatus === 'PENDING' && booking.holdExpiresAt && new Date(booking.holdExpiresAt).getTime() > Date.now();
+const holdLapsed = booking => booking.paymentStatus === 'PENDING' && booking.holdExpiresAt && !holdStillOpen(booking);
+export async function releaseExpiredHolds() {
+  const stale = await Booking.find({ source: 'BookStayo Website', paymentStatus: 'PENDING', holdExpiresAt: { $lte: new Date() } }).select('id').lean();
+  if (!stale.length) return 0;
+  const ids = stale.map(row => row.id);
+  await Booking.updateMany({ id: { $in: ids }, paymentStatus: 'PENDING' }, { $set: { status: 'CANCELLED', paymentStatus: 'FAILED' }, $unset: { websiteRequestKey: 1, holdExpiresAt: 1 } });
+  await Payment.updateMany({ bookingId: { $in: ids }, status: 'created' }, { $set: { status: 'failed' } });
+  return ids.length;
+}
 export function shapeInventory(hotels, rawRooms, controls, bookings, dates) {
   const window = stayWindow(dates);
   const output = [];
@@ -28,7 +38,7 @@ export function shapeInventory(hotels, rawRooms, controls, bookings, dates) {
       const optionValueId = members[0].optionValueId ?? typeId(type);
       const control = findControl(controls, hotel.hotelId, optionValueId, type);
       const quantity = members.reduce((n,r) => n + (r.quantity ?? 1), 0);
-      const relevant = bookings.filter(b => Number(b.hotelId) === Number(hotel.hotelId) && !['CANCELLED','CHECKED OUT','NO SHOW'].includes(b.status)
+      const relevant = bookings.filter(b => Number(b.hotelId) === Number(hotel.hotelId) && !['CANCELLED','CHECKED OUT','NO SHOW'].includes(b.status) && !holdLapsed(b)
         && (b.roomType === type || members.some(r=>r.number === b.roomNumber)) && b.checkIn < window.checkout && b.checkOut > window.checkin);
       const blocked = members.reduce((n,r) => n + ((['Blocked','Maintenance','Dirty'].includes(r.status) || (r.status==='Occupied'&&!relevant.some(b=>b.roomNumber===r.number||b.roomType===type)&&!(r.currentOccupant?.checkOut&&r.currentOccupant.checkOut<=window.checkin))) ? (r.quantity??1) : Math.min(r.quantity??1,Math.max(0,Number(r.dirtyUnits)||0))),0);
       // Compute peak occupied inventory per night, so successive reservations don't add together.
@@ -41,9 +51,7 @@ export function shapeInventory(hotels, rawRooms, controls, bookings, dates) {
       shaped.available = Math.max(0,Math.min(shaped.available,shaped.quantity-shaped.blocked)-peak);
       shaped.capacityVerified=members.every(r=>!r.sourceData?.importReviewPending || r.sourceData?.capacityVerified===true);
       shaped.importReviewPending=members.every(r=>r.sourceData?.importReviewPending===true);
-      // Review blocks sales, but must not count unsold imported rooms as reservations.
       shaped.booked = Math.max(0,shaped.quantity-shaped.available-(shaped.blocked||0));
-      if(shaped.importReviewPending)shaped.available=0;
       shaped.openAvailable = shaped.available;
       shaped.status = shaped.available ? 'Available' : 'Sold Out'; shaped.soldOut = shaped.available === 0;
       shaped.taxRate = hotel.taxRate ?? 12;
@@ -69,6 +77,7 @@ export function peakOccupancy(bookings) {
 }
 export async function inventory(dates = {}) {
   const window = stayWindow(dates);
+  await releaseExpiredHolds();
   const [hotels, rooms, controls, bookings] = await Promise.all([
     Hotel.find({hotelId:{$ne:null}}).lean(), Room.find({retired:{$ne:true}}).lean(), RoomControl.find().lean(),
     Booking.find({status:{$nin:['CANCELLED','CHECKED OUT','NO SHOW']},checkIn:{$lt:window.checkout},checkOut:{$gt:window.checkin}}).lean()

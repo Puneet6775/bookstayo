@@ -78,18 +78,7 @@ export function HotelReels() {
           ))}
         </div>
       </div>
-      {!reduced && (
-        <button
-          className="reels-toggle"
-          aria-label={
-            paused ? "Play hotel photo reels" : "Pause hotel photo reels"
-          }
-          onClick={() => setPaused((value) => !value)}
-        >
-          {paused ? <Play size={15} /> : <Pause size={15} />}
-          {paused ? "Play gallery" : "Pause gallery"}
-        </button>
-      )}
+  
     </>
   );
 }

@@ -567,8 +567,24 @@ body.premium-mode footer {
 }
 body.premium-mode .footer-grid {
   display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr 1.2fr;
+  grid-template-columns: 1.3fr 0.75fr 1.8fr 1.1fr;
   gap: 40px;
+}
+body.premium-mode .footer-destination-list {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(6, auto);
+  column-gap: 22px;
+  align-content: start;
+}
+body.premium-mode .footer-destination-list a {
+  display: block;
+  margin-bottom: 12px;
+  color: #d1d9cd;
+  font-size: 0.8rem;
+}
+body.premium-mode .footer-destination-list a:hover {
+  color: #e7c38c;
 }
 body.premium-mode footer .logo {
   color: #fff;
@@ -1048,6 +1064,9 @@ body.premium-mode .search-fields :is(label,.destination-field):first-child {
   }
   body.premium-mode .footer-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+  body.premium-mode .footer-destination-list {
+    grid-template-rows: repeat(9, auto);
   }
   body.premium-mode .footer-bottom {
     flex-direction: column;

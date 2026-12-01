@@ -4,7 +4,7 @@ import { Hotel, Room, Booking, Lead, WebsiteSettings, TravelPackage, AuditLog, R
 import { requireAuth, requireSuperadmin, requirePermission, isSuperadminRole, resolveHotelScope } from '../middleware/auth.js';
 import { inventory, localHotels, typeId, withInventoryLock, fail, stayWindow, peakOccupancy } from '../services/localInventory.js';
 import { defaultWebsite, validateWebsite, validateProperty, validatePackage, text, list, image } from '../services/websiteContent.js';
-import { guestDetails, publicQuote, quoteView, reserveWebsite } from '../services/websiteBooking.js';
+import { guestDetails, publicQuote, quoteView, reserveWebsite, startWebsitePayment, confirmWebsitePayment, cancelWebsitePayment } from '../services/websiteBooking.js';
 import { matchesPlace, normalizeAmenity } from '../../shared/catalogue.mjs';
 const router=Router();
 const run=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(error){next(error);}};
@@ -26,8 +26,8 @@ router.get('/website/hotels',run(async(req,res)=>{
   const hotels=(await localHotels(window)).filter(h=>h.site.published);
   const destination=String(req.query.destination||'').toLowerCase(),type=String(req.query.type||'');
   const published=hotels.filter(h=>matchesPlace(h,destination)&&(!type||h.site.propertyType===type)).map(h=>{
-    const rooms=h.roomTypes.map(r=>({id:r.optionValueId,name:r.name,discountPercent:r.discountPercent,nightlyBeforeDiscount:r.nightlyBeforeDiscount,nightly:r.basePrice>0?r.basePrice:null,staySubtotal:r.staySubtotal,available:r.available,maxOcc:r.capacityVerified?r.maxOcc:null,images:r.images||[],bookingEnabled:!r.importReviewPending&&r.basePrice>0,capacityVerified:r.capacityVerified}));
-    const suitable=rooms.filter(r=>r.bookingEnabled&&r.available>=count && r.maxOcc*count>=adults+children);
+    const rooms=h.roomTypes.map(r=>({id:r.optionValueId,name:r.name,discountPercent:r.discountPercent,nightlyBeforeDiscount:r.nightlyBeforeDiscount,nightly:r.basePrice>0?r.basePrice:null,staySubtotal:r.staySubtotal,available:r.available,maxOcc:r.maxOcc||null,images:r.images||[],bookingEnabled:r.basePrice>0&&r.available>0,capacityVerified:r.capacityVerified}));
+    const suitable=rooms.filter(r=>r.nightly>0&&r.available>=count&&(!r.maxOcc||r.maxOcc*count>=adults+children));
     const priced=rooms.filter(r=>r.nightly>0);
     return {hotelId:h.hotelId,slug:h.slug,name:h.name,destination:h.city,address:h.address,type:h.site.propertyType,description:h.site.description,
       cover:h.site.cover,gallery:h.gallery,galleryCategories:h.galleryCategories,videos:h.site.videos||[],amenities:[...new Set((h.site.amenities||[]).map(normalizeAmenity))],policies:h.site.policies,featured:h.site.featured,
@@ -41,6 +41,9 @@ router.get('/website/trips',run(async(req,res)=>{
 }));
 router.post('/website/quote',throttle,run(async(req,res)=>res.json(quoteView(await publicQuote(req.body)))));
 router.post('/website/reservations',throttle,run(async(req,res)=>res.status(201).json(await reserveWebsite(req.body))));
+router.post('/website/payments',throttle,run(async(req,res)=>res.status(201).json(await startWebsitePayment(req.body))));
+router.post('/website/payments/confirm',throttle,run(async(req,res)=>res.json(await confirmWebsitePayment(req.body))));
+router.post('/website/payments/cancel',throttle,run(async(req,res)=>res.json(await cancelWebsitePayment(req.body))));
 router.post('/website/reservations/lookup',throttle,run(async(req,res)=>{
   const reference=String(req.body.reference||'').trim(),email=String(req.body.email||'').trim().toLowerCase();
   if(!reference.startsWith('WEB-')||reference.length>60||email.length>254)throw fail('Enter your website reservation reference and email.');

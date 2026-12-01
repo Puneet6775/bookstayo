@@ -1,5 +1,5 @@
 import { usePremium } from "./CRMContext";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -22,7 +22,10 @@ import {
   Mountain,
 } from "lucide-react";
 import { Logo } from "./Logo";
+import { Photo } from "./Photo";
 import { useSavedStays } from "./SavedStays";
+import { destinationImage } from "../../../../shared/destinationImages.mjs";
+import { normalizePlace } from "../../../../shared/catalogue.mjs";
 const navigation = [
   { label: "Home", path: "/", icon: House },
   { label: "Destinations", path: "/destinations", icon: MapPin },
@@ -32,9 +35,10 @@ const navigation = [
   { label: "Contact", path: "/contact", icon: Mail },
 ];
 export function Header() {
-  const { site,allDestinations }=usePremium();
+  const { site,allDestinations,destinations }=usePremium();
   const [open, setOpen] = useState(false);
   const [destinationOpen, setDestinationOpen] = useState(false);
+  const [preview, setPreview] = useState("");
   const destinationTrigger = useRef<HTMLButtonElement>(null);
   const destinationPanel = useRef<HTMLDivElement>(null);
   const location = useLocation();
@@ -47,6 +51,7 @@ export function Header() {
   }, []);
   useEffect(() => {
     setDestinationOpen(false);
+    setPreview("");
   }, [location.pathname]);
   useEffect(() => {
     if (!destinationOpen) return;
@@ -72,11 +77,24 @@ export function Header() {
   }, [destinationOpen]);
   const reduced = useReducedMotion();
   const { ids } = useSavedStays();
+  const waterPlaces = ["Goa", "Udaipur", "Alleppey", "Kochi"];
+  const naturePlaces = ["Jim Corbett", "Munnar", "Vagamon", "Binsar"];
+  const grouped = new Set([...waterPlaces, ...naturePlaces].map(name => normalizePlace(name)));
+  const hillPlaces = allDestinations.filter((name: string) => !grouped.has(normalizePlace(name)));
+  const nainitalAt = hillPlaces.findIndex((name: string) => normalizePlace(name) === "nainital");
+  const destinationRows = nainitalAt >= 0 ? nainitalAt + 1 : 5;
+  const destinationGroups = [
+    { title: "Into the hills", icon: Mountain, places: hillPlaces },
+    { title: "By the water", icon: Waves, places: waterPlaces },
+    { title: "Closer to nature", icon: Leaf, places: naturePlaces },
+  ];
+  const previewMatch = destinations.find((item: { name: string; image?: string }) => normalizePlace(item.name) === normalizePlace(preview));
+  const previewPhoto = preview ? (previewMatch?.image || destinationImage(preview)) : "/media/stay-villa.jpg";
   return (
     <div
       className={`site-header-shell signature-header-shell glass-header-shell${location.pathname === "/" ? " glass-home" : ""}${scrolled ? " is-scrolled" : ""}`}
     >
-      <div className="header-intro">
+      <div className="header-intro font-extrabold backdrop-blur">
         <div>
           <Link to="/contact">A little help planning?</Link>
           <a href={`tel:${site.phone}`}>
@@ -142,61 +160,41 @@ export function Header() {
                           Explore all destinations
                         </Link>
                       </div>
-                      <div className="destination-explorer-grid">
-                        {[
-                          {
-                            title: "Into the hills",
-                            icon: Mountain,
-                            places: [
-                              ...allDestinations.filter((d:string)=>!["Goa","Udaipur","Alleppey","Kochi","Jim Corbett","Munnar","Vagamon","Binsar"].includes(d)),
-                            ],
-                          },
-                          {
-                            title: "By the water",
-                            icon: Waves,
-                            places: ["Goa", "Udaipur", "Alleppey", "Kochi"],
-                          },
-                          {
-                            title: "Closer to nature",
-                            icon: Leaf,
-                            places: [
-                              "Jim Corbett",
-                              "Munnar",
-                              "Vagamon",
-                              "Binsar",
-                            ],
-                          },
-                        ].map(({ title, icon: Icon, places }) => (
+                      <div className="destination-explorer-grid" style={{ "--destination-rows": destinationRows } as CSSProperties}>
+                        {destinationGroups.map(({ title, icon: Icon, places }) => (
                           <div className="destination-menu-group" key={title}>
                             <h3>
                               <Icon size={18} />
                               {title}
                             </h3>
-                            {places.map((place) => (
-                              <Link
-                                key={place}
-                                to={
-                                  "/destinations/" + encodeURIComponent(place)
-                                }
-                                onClick={() => setDestinationOpen(false)}
-                              >
-                                {place}
-                              </Link>
-                            ))}
+                            <div className="destination-menu-columns">
+                              {places.map((place) => (
+                                <Link
+                                  key={place}
+                                  to={"/destinations/" + encodeURIComponent(place)}
+                                  onMouseEnter={() => setPreview(place)}
+                                  onFocus={() => setPreview(place)}
+                                  onClick={() => setDestinationOpen(false)}
+                                >
+                                  {place}
+                                </Link>
+                              ))}
+                            </div>
                           </div>
                         ))}
                         <Link
-                          to="/stays"
+                          to={preview ? "/destinations/" + encodeURIComponent(preview) : "/stays"}
                           className="destination-menu-feature"
                           onClick={() => setDestinationOpen(false)}
                         >
-                          <img
-                            src="/media/stay-villa.jpg"
-                            alt="Illustrative villa inspiration"
+                          <Photo
+                            src={previewPhoto}
+                            fallbackSrc="/media/destination-mountain.jpg"
+                            alt={preview ? `${preview} travel inspiration` : "Illustrative villa inspiration"}
                           />
                           <div>
-                            <span>A LITTLE ROOM TO DAYDREAM</span>
-                            <strong>Find your kind of stay.</strong>
+                            <span>{preview ? preview : "A LITTLE ROOM TO DAYDREAM"}</span>
+                            <strong>{preview ? `Explore ${preview}` : "Find your kind of stay."}</strong>
                           </div>
                         </Link>
                       </div>
