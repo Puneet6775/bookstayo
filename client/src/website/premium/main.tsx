@@ -1,4 +1,5 @@
 import { HotelResults } from "./HotelResults";
+import {destinationImage} from '../../../../shared/destinationImages.mjs';
 import { PropertyInformation, RoomMore } from "./PropertyInformation";
 import { Instagram, Facebook } from "./SocialIcons";
 import { PremiumProvider, usePremium } from "./CRMContext";
@@ -285,6 +286,7 @@ function DestinationGrid() {
           >
             <Photo
               src={d.image}
+              fallbackSrc={destinationImage(d.name)}
               alt={`${d.name} travel inspiration — illustrative photograph`}
               loading="lazy"
             />

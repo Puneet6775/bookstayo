@@ -5,6 +5,7 @@ import {defaultWebsite} from '../../../../shared/websiteDefaults.mjs';
 import {publicAPI,today,nextDay} from '../api';
 import type {Property} from './data';
 import {normalizePlace} from '../../../../shared/catalogue.mjs';
+import {destinationImage} from '../../../../shared/destinationImages.mjs';
 const Context=createContext<any>(null);
 export function PremiumProvider({children}:{children:ReactNode}) {
   const location=useLocation();
@@ -18,7 +19,7 @@ export function PremiumProvider({children}:{children:ReactNode}) {
     const match=properties.find(p=>p.id===entry.slug||p.name.toLowerCase()===entry.name.toLowerCase());
     return {...entry,id:entry.slug,href:match?`/stays/${match.id}`:`/contact?propertyName=${encodeURIComponent(entry.name)}`,price:match?.price};
   });
-  const destinations=site.destinations.map((d:any)=>({...d,tag:d.caption}));
+  const destinations=site.destinations.map((d:any)=>({...d,image:d.image?.trim()||destinationImage(d.name),tag:d.caption}));
   const allDestinations=[...new Map([...destinations.map((d:any)=>d.name),...collection.map((p:any)=>p.destination),...properties.map(p=>p.destination)].filter(Boolean).map(name=>[normalizePlace(name),name])).values()];
   return <Context.Provider value={{site,properties,collection,destinations,allDestinations,values,isPending:hotels.isPending,isError:hotels.isError,error:hotels.error,refetch:hotels.refetch}}>{children}</Context.Provider>;
 }
