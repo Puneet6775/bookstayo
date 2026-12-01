@@ -8,9 +8,9 @@ import {HotelFacilities,OurGallery} from './HospitalitySections';
 import './about-page.css';
 
 const certificates=[
- {title:'Certificate of Incorporation',image:'/imported/bookstayo/c31dbe3b81281010.jpg',width:1190,height:1684},
- {title:'GST Registration Certificate',image:'/imported/bookstayo/d2eb93b9eabe653c.jpg',width:1241,height:1754},
- {title:'ISO 9001:2015 registration document marked QMS-DRAFT',image:'/imported/bookstayo/ce1c6c1f9fb0d089.jpg',width:1241,height:1754},
+ {title:'Certificate of Incorporation',name:'Company registration',image:'/imported/bookstayo/c31dbe3b81281010.jpg',width:1190,height:1684},
+ {title:'GST Registration Certificate',name:'GST certificate',image:'/imported/bookstayo/d2eb93b9eabe653c.jpg',width:1241,height:1754},
+ {title:'ISO 9001:2015 registration document marked QMS-DRAFT',name:'ISO 9001:2015 (draft)',image:'/imported/bookstayo/ce1c6c1f9fb0d089.jpg',width:1241,height:1754},
 ];
 const story=[
  "Welcome to Bookstayo, a collection of boutique and heritage stays, where comfort meets tranquillity. Nestled in nature’s embrace across breathtaking destinations like Mussoorie’s hills, Goa’s coastline, and the quiet countryside beyond Delhi, our curated stays offer an escape into refined comfort, warm hospitality, and unforgettable landscapes.",
@@ -27,7 +27,7 @@ export function AboutPage(){
    <section className="about-company-card" id="company-information" aria-labelledby="about-company-heading"><div className="about-company-intro"><Building2 size={28}/><p className="eyebrow">THE COMPANY BEHIND YOUR STAY</p><h2 id="about-company-heading">Any Hotel Booking<br/>Private Limited</h2><p>Company details, addresses and business documents, together in one place.</p></div><div className="about-company-facts"><dl><div><dt>Corporate Identity Number (CIN)</dt><dd>U79110UW2026PTC252625</dd></div><div><dt>GST Identification Number</dt><dd>09ABFCA5889E1ZA</dd></div></dl><div className="about-address"><MapPin size={18}/><div><h3>Office address</h3><address>R k Warma Road, clear Villa estate, Big Ben, Mussoorie Uttarakhand</address></div></div><div className="about-address"><Building2 size={18}/><div><h3>Registered address</h3><address>House No. 30, Hoh. Sadakwala Chainpura Behsuma Meerut, Uttar Pradesh, 250404- India</address></div></div></div></section>
    <section className="about-documents" id="company-certificates" aria-labelledby="about-documents-heading">
     <h2 id="about-documents-heading">Company registrations</h2>
-    <div className="about-document-wall">{certificates.map(doc=><figure className="about-document-frame" key={doc.image}><img src={doc.image} alt={doc.title} loading="lazy" width={doc.width} height={doc.height}/></figure>)}</div>
+    <div className="about-document-wall">{certificates.map(doc=><figure className="about-document-frame" key={doc.image}><div className="about-document-mount"><img src={doc.image} alt={doc.title} loading="lazy" width={doc.width} height={doc.height}/></div><figcaption>{doc.name}</figcaption></figure>)}</div>
    </section>
   </section>
   <HotelFacilities/><OurGallery/>
