@@ -163,6 +163,15 @@ const GuestSchema = new mongoose.Schema({
 
 // 5. Lead / Enquiry Model
 const LeadSchema = new mongoose.Schema({
+  enquiryType: { type: String, enum: ['Inquiry', 'Partner Registration'], default: 'Inquiry' },
+  partnerDetails: {
+    partnerType: String,
+    companyName: String,
+    city: String,
+    address: String,
+    website: String,
+    message: String,
+  },
   id: { type: String, required: true, unique: true },
   hotelId: { type: Number, index: true },
   hotelName: { type: String, default: "" },

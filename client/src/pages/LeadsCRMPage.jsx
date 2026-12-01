@@ -49,6 +49,7 @@ export function LeadsCRMPage({
   onCreateQuotationFromLead
 }) {
   const [activeStage, setActiveStage] = useState('ALL');
+  const [enquiryType, setEnquiryType] = useState('ALL');
   const [search, setSearch] = useState(initialSearch || '');
   const [followUpDrafts, setFollowUpDrafts] = useState({});
   const [remarksDrafts, setRemarksDrafts] = useState({});
@@ -119,6 +120,7 @@ export function LeadsCRMPage({
 
   const filtered = items.filter(lead => {
     if (activeStage !== 'ALL' && lead.status !== activeStage) return false;
+    if (enquiryType !== 'ALL' && (lead.enquiryType || 'Inquiry') !== enquiryType) return false;
     if (search) {
       const q = search.toLowerCase();
       return (
@@ -127,7 +129,9 @@ export function LeadsCRMPage({
         String(lead.phone || '').toLowerCase().includes(q) ||
         String(lead.email || '').toLowerCase().includes(q) ||
         String(lead.salesperson || '').toLowerCase().includes(q) ||
-        String(lead.source || '').toLowerCase().includes(q)
+        String(lead.source || '').toLowerCase().includes(q) ||
+        String(lead.partnerDetails?.companyName || '').toLowerCase().includes(q) ||
+        String(lead.partnerDetails?.city || '').toLowerCase().includes(q)
       );
     }
     return true;
@@ -153,6 +157,11 @@ export function LeadsCRMPage({
         </Button>
       </div>
 
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Submission type">
+        {[['ALL', 'All submissions'], ['Inquiry', 'Inquiries'], ['Partner Registration', 'Partner registrations']].map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={enquiryType === value} onClick={() => setEnquiryType(value)} className={`px-4 py-2 rounded-xl text-sm font-semibold border ${enquiryType === value ? 'bg-lime-100 border-lime-400 text-lime-900' : 'bg-white border-slate-200 text-slate-600'}`}>{label}</button>
+        ))}
+      </div>
       {/* 4 Pipeline Stage KPI Summary (Interactive Filters) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
         <div
@@ -247,6 +256,7 @@ export function LeadsCRMPage({
                     <div className="min-w-0">
                       <h4 className="font-bold text-slate-900 text-sm leading-snug truncate">{lead.clientName}</h4>
                       <p className="text-[11px] text-slate-400 font-medium truncate">{lead.id} • {lead.source}</p>
+                      {lead.enquiryType === 'Partner Registration' && <p className="text-xs font-semibold text-lime-800 mt-1">Partner Registration · {lead.partnerDetails?.companyName} · {lead.partnerDetails?.partnerType}</p>}
                     </div>
                     <Badge variant={lead.status === 'Booking Converted' ? 'PAID' : lead.status === 'Proposal Quoted' ? 'EXPECTED' : 'default'}>
                       {lead.status}

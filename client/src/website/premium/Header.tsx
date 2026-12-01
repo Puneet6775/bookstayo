@@ -33,13 +33,16 @@ const navigation = [
   { label: "Explore Stays", path: "/stays", icon: BedDouble },
   { label: "Experiences", path: "/experiences", icon: Compass },
   { label: "About Us", path: "/about", icon: Info },
-  { label: "Contact", path: "/contact", icon: Mail },
+  { label: "Contact Us", path: "/contact", icon: Mail },
 ];
 export function Header() {
   const { site,allDestinations,destinations }=usePremium();
   const session = useSyncExternalStore(subscribeGuest, guestSession, () => null);
   const [open, setOpen] = useState(false);
   const [destinationOpen, setDestinationOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const contactNavigation = useRef<HTMLDivElement>(null);
+  const contactTrigger = useRef<HTMLButtonElement>(null);
   const [preview, setPreview] = useState("");
   const destinationTrigger = useRef<HTMLButtonElement>(null);
   const destinationPanel = useRef<HTMLDivElement>(null);
@@ -53,6 +56,7 @@ export function Header() {
   }, []);
   useEffect(() => {
     setDestinationOpen(false);
+    setContactOpen(false);
     setPreview("");
   }, [location.pathname]);
   useEffect(() => {
@@ -77,6 +81,18 @@ export function Header() {
       document.removeEventListener("keydown", escape);
     };
   }, [destinationOpen]);
+  useEffect(() => {
+    if (!contactOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (!contactNavigation.current?.contains(event.target as Node)) setContactOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setContactOpen(false); contactTrigger.current?.focus(); }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
+  }, [contactOpen]);
   const reduced = useReducedMotion();
   const { ids } = useSavedStays();
   const waterPlaces = ["Goa", "Udaipur", "Alleppey", "Kochi"];
@@ -128,7 +144,7 @@ export function Header() {
                   className={`nav-item destination-trigger${location.pathname.startsWith("/destinations") ? " active" : ""}`}
                   aria-expanded={destinationOpen}
                   aria-controls="destination-explorer"
-                  onClick={() => setDestinationOpen((value) => !value)}
+                  onClick={() => { setDestinationOpen((value) => !value); setContactOpen(false); }}
                 >
                   Destinations
                   <ChevronDown
@@ -203,6 +219,16 @@ export function Header() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+              </div>
+            ) : path === "/contact" ? (
+              <div key={path} ref={contactNavigation} className="contact-navigation" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setContactOpen(false); }}>
+                <button ref={contactTrigger} type="button" className={`nav-item destination-trigger${location.pathname.startsWith('/contact') ? ' active' : ''}`} aria-expanded={contactOpen} aria-controls="contact-options" onClick={() => { setContactOpen(value => !value); setDestinationOpen(false); }}>
+                  Contact Us <ChevronDown size={14} className={contactOpen ? 'rotated' : ''}/>
+                </button>
+                {contactOpen && <div id="contact-options" className="contact-menu">
+                  <Link to="/contact/inquiry" onClick={() => setContactOpen(false)}>Inquiry Now</Link>
+                  <Link to="/contact/partner-registration" onClick={() => setContactOpen(false)}>Partner Registration</Link>
+                </div>}
               </div>
             ) : (
               <NavLink
@@ -291,6 +317,10 @@ export function Header() {
                       <Icon size={19} />
                       {label}
                     </NavLink>
+                    {path === "/contact" && <div className="drawer-contact-options">
+                      <NavLink to="/contact/inquiry" onClick={() => setOpen(false)}>Inquiry Now</NavLink>
+                      <NavLink to="/contact/partner-registration" onClick={() => setOpen(false)}>Partner Registration</NavLink>
+                    </div>}
                   </motion.div>
                 ))}
               </div>

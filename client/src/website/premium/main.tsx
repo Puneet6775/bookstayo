@@ -12,6 +12,7 @@ import {
 } from "./HospitalitySections";
 import { MotionExperience } from "./MotionExperience";
 import { Header } from "./Header";
+import { ContactPage } from "./ContactPages";
 import { Logo } from "./Logo";
 import { SavedStaysProvider, useSavedStays } from "./SavedStays";
 import { Reveal, AmenityIcon, JourneySteps } from "./ui";
@@ -108,7 +109,11 @@ function App() {
             <Route path="/experiences" element={<Experiences />} />
             <Route path="/about" element={<Info kind="about" />} />
             <Route path="/about-us" element={<Navigate replace to="/about" />} />
-            <Route path="/contact" element={<Info kind="contact" />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/contact/inquiry" element={<ContactPage />} />
+            <Route path="/contact/partner-registration" element={<ContactPage partner />} />
+            <Route path="/inquiry-now" element={<ContactPage />} />
+            <Route path="/partner-registration" element={<ContactPage partner />} />
             <Route path="/account" element={<AccountRedirect />} />
             <Route path="/account/register" element={<AccountRedirect />} />
             <Route path="/account/verify" element={<AccountRedirect />} />

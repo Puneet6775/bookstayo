@@ -427,6 +427,7 @@ export default function App() {
     queryKey: ['leads', activeHotelFilter],
     queryFn: () => api.getLeads(activeHotelFilter ? { hotelId: activeHotelFilter } : {}),
     enabled: !!adminUser && currentModule === 'leads',
+    refetchInterval: 30000,
     staleTime: 30000
   });
 

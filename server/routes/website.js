@@ -7,6 +7,7 @@ import { defaultWebsite, validateWebsite, validateProperty, validatePackage, tex
 import { guestDetails, publicQuote, quoteView, reserveWebsite, startWebsitePayment, confirmWebsitePayment, cancelWebsitePayment } from '../services/websiteBooking.js';
 import { composeConcierge } from '../services/concierge.js';
 import guestAccountRouter from './guestAccount.js';
+import { partnerRegistration, partnerLeadFields } from '../services/websiteContact.js';
 import { matchesPlace, normalizeAmenity } from '../../shared/catalogue.mjs';
 const router=Router();
 const run=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(error){next(error);}};
@@ -72,6 +73,16 @@ router.post('/website/reservations/lookup',throttle,run(async(req,res)=>{
     checkInTime:b.checkInTime,checkOutTime:b.checkOutTime,status:b.status,paymentStatus:b.paymentStatus,total:b.amount,amountDue:b.balance});
 }));
 router.use('/website/account', throttle, guestAccountRouter);
+router.post('/website/partners',throttle,run(async(req,res)=>{
+  const guest=guestDetails(req.body);
+  const details=partnerRegistration(req.body);
+  const id=`PARTNER-${randomUUID()}`;
+  await Lead.create({id,clientName:guest.name,contact:`${guest.email} | ${guest.phone}`,
+    roomsNeeded:0,targetDates:'To be discussed',estBudget:0,status:'New Enquiry',salesperson:'',
+    ...partnerLeadFields(details),
+    history:[{action:'Website partner registration received',changedBy:'Website',newValue:id}]});
+  res.status(201).json({reference:id,message:'Your partner registration has reached BookStayo. Our partnerships team will get in touch.'});
+}));
 router.post('/website/enquiries',throttle,run(async(req,res)=>{
   const guest=guestDetails(req.body);let trip=null,hotel=null;
   if(req.body.slug){hotel=await Hotel.findOne({'site.slug':String(req.body.slug),'site.published':true}).lean();if(!hotel)throw fail('This property is not available.',404);}
@@ -79,7 +90,7 @@ router.post('/website/enquiries',throttle,run(async(req,res)=>{
   const people=Number(req.body.people||1);if(!Number.isInteger(people)||people<1||people>30)throw fail('Choose 1–30 travellers.');
   const id=`ENQ-${randomUUID()}`;
   await Lead.create({id,hotelId:hotel?.hotelId,hotelName:hotel?.name||'',tenantId:hotel?`HTL-${String(hotel.hotelId).padStart(3,'0')}`:'',clientName:guest.name,contact:`${guest.email} | ${guest.phone}`,roomsNeeded:hotel?Math.min(6,Math.max(1,Number(req.body.rooms)||1)):1,targetDates:String(req.body.date||(hotel&&req.body.checkin&&req.body.checkout?`${req.body.checkin} to ${req.body.checkout}`:'To be discussed')).slice(0,100),
-    estBudget:trip?trip.price*people:0,source:'Website Form',status:'New Enquiry',salesperson:'',
+    estBudget:trip?trip.price*people:0,enquiryType:'Inquiry',source:'Website Inquiry',status:'New Enquiry',salesperson:'',
     remarks:`${hotel?`Property: ${hotel.name}. `:''}${trip?`Trip: ${trip.title}. ${people} traveller(s). `:''}${String(req.body.message||'').slice(0,5000)}`,
     history:[{action:'Website enquiry received',changedBy:'Website',newValue:id}]});
   res.status(201).json({reference:id,message:'Your enquiry has reached BookStayo. Our team will get in touch.'});
