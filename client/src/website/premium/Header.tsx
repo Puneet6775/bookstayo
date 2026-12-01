@@ -40,7 +40,7 @@ export function Header() {
   const location = useLocation();
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const update = () => setScrolled(window.scrollY > 40);
+    const update = () => setScrolled(previous => previous ? window.scrollY > 24 : window.scrollY > 64);
     update();
     window.addEventListener("scroll", update, { passive: true });
     return () => window.removeEventListener("scroll", update);

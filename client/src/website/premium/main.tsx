@@ -33,7 +33,7 @@ import {
   useLocation,
   Navigate,
 } from "react-router-dom";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { motion, useReducedMotion, useScroll, useTransform, useSpring } from "motion/react";
 import {
   X,
   MapPin,
@@ -73,9 +73,8 @@ function App() {
   const location = useLocation();
   const {site}=usePremium();
   useEffect(() => {
-    window.scrollTo(0, 0);
     document.title=`${site.brand} — ${site.tagline}`;
-  }, [location.pathname,site.brand,site.tagline]);
+  }, [site.brand,site.tagline]);
   return (
     <>
       <a className="skip" href="#main">
@@ -152,7 +151,8 @@ function Home() {
   const { site }=usePremium();
   const reduced=useReducedMotion();
   const {scrollY}=useScroll();
-  const heroY=useTransform(scrollY,[0,700],[0,95]);
+  const softenedScroll=useSpring(scrollY,{stiffness:90,damping:30});
+  const heroY=useTransform(softenedScroll,[0,700],[0,70]);
   return (
     <>
       <section

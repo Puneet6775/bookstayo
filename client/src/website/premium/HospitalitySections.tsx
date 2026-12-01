@@ -102,8 +102,8 @@ export function OurHotels() {
         {hotels.map((property) => (
           <motion.article
             layout="position"
-            initial={{ opacity: 0.75, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={false}
+            animate={{ y: 0 }}
             transition={{ duration: 0.35 }}
             key={property.id}
             className="published-hotel"

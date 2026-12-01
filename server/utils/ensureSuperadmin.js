@@ -6,16 +6,19 @@ import { getMappedHotels } from '../services/bookstayoData.js';
 
 export async function ensureSuperadmin() {
   try {
+    const ownerEmail = 'owner@bookstayo.com';
     const salt = await bcrypt.genSalt(10);
-    const defaultPassword = await bcrypt.hash('admin123', salt);
-    const staffPassword = await bcrypt.hash('staff123', salt);
+    const ownerPassword = await bcrypt.hash('Admin123', salt);
 
     // 1. Ensure Exactly ONE Superadmin (Owner / Hotel Group)
     const allUsers = await Admin.find();
-    let superadmin = allUsers.find(u => isSuperadminRole(u.role)) ||
+    let superadmin = allUsers.find(u => String(u.email || '').toLowerCase() === ownerEmail) ||
+      allUsers.find(u => isSuperadminRole(u.role)) ||
       allUsers.find(u => ['admin@bookstayo.com', 'admin@stayflow.com', 'owner@stayflow.com'].includes(String(u.email || '').toLowerCase()));
 
     if (superadmin) {
+      superadmin.name = 'BookStayo Owner';
+      superadmin.email = ownerEmail;
       superadmin.role = 'Superadmin';
       superadmin.isOwner = true;
       superadmin.hotelId = null;
@@ -24,14 +27,14 @@ export async function ensureSuperadmin() {
       superadmin.designation = 'Platform Owner & Group Chairman';
       superadmin.permissions = ROLE_PRESETS.Superadmin;
       superadmin.status = 'Active';
-      superadmin.password = defaultPassword;
+      superadmin.password = ownerPassword;
       await superadmin.save();
-      console.log(`👑 Single Superadmin Owner verified: ${superadmin.email} / admin123`);
+      console.log(`👑 Single Superadmin Owner verified: ${superadmin.email}`);
     } else {
       superadmin = await Admin.create({
-        name: 'Group Owner (Superadmin)',
-        email: 'owner@stayflow.com',
-        password: defaultPassword,
+        name: 'BookStayo Owner',
+        email: ownerEmail,
+        password: ownerPassword,
         role: 'Superadmin',
         isOwner: true,
         hotelId: null,
@@ -43,7 +46,7 @@ export async function ensureSuperadmin() {
         department: 'Executive Management',
         location: 'Group Headquarters'
       });
-      console.log(`✅ Single Superadmin Owner created: owner@stayflow.com / admin123`);
+      console.log(`✅ Single Superadmin Owner created: ${ownerEmail}`);
     }
 
     // Ensure NO OTHER user has Superadmin (Rule: Only 1 SuperAdmin / Owner exists across entire platform)
@@ -67,90 +70,6 @@ export async function ensureSuperadmin() {
 
     const hotel1 = hotels.find(h => Number(h.hotelId) === 1) || { hotelId: 1, name: 'Sansa by the Woods' };
     const hotel2 = hotels.find(h => Number(h.hotelId) === 2) || { hotelId: 2, name: 'Bliss & Co Manor' };
-
-    // Seed Hotel 1 Admin
-    const existingH1Admin = await Admin.findOne({ email: 'admin.sansa@stayflow.com' });
-    if (!existingH1Admin) {
-      await Admin.create({
-        name: 'Sansa Hotel Admin',
-        email: 'admin.sansa@stayflow.com',
-        password: defaultPassword,
-        role: 'Admin',
-        isOwner: false,
-        hotelId: hotel1.hotelId,
-        hotelName: hotel1.name,
-        tenantId: `HTL-001`,
-        designation: 'General Manager',
-        permissions: ROLE_PRESETS.Admin,
-        status: 'Active',
-        department: 'Operations',
-        location: 'Mussoorie'
-      });
-      console.log(`✅ Hotel Admin seeded: admin.sansa@stayflow.com / admin123 (Hotel: ${hotel1.name})`);
-    }
-
-    // Seed Hotel 1 Employee (Front Desk Staff)
-    const existingH1Staff = await Admin.findOne({ email: 'staff.sansa@stayflow.com' });
-    if (!existingH1Staff) {
-      await Admin.create({
-        name: 'Priya Sharma (Front Desk)',
-        email: 'staff.sansa@stayflow.com',
-        password: staffPassword,
-        role: 'Employee',
-        isOwner: false,
-        hotelId: hotel1.hotelId,
-        hotelName: hotel1.name,
-        tenantId: `HTL-001`,
-        designation: 'Front Desk Lead',
-        permissions: ROLE_PRESETS.FrontDesk,
-        status: 'Active',
-        department: 'Front Desk',
-        location: 'Mussoorie'
-      });
-      console.log(`✅ Hotel Employee seeded: staff.sansa@stayflow.com / staff123 (Hotel: ${hotel1.name})`);
-    }
-
-    // Seed Hotel 2 Admin
-    const existingH2Admin = await Admin.findOne({ email: 'admin.bliss@stayflow.com' });
-    if (!existingH2Admin) {
-      await Admin.create({
-        name: 'Bliss Manor Admin',
-        email: 'admin.bliss@stayflow.com',
-        password: defaultPassword,
-        role: 'Admin',
-        isOwner: false,
-        hotelId: hotel2.hotelId,
-        hotelName: hotel2.name,
-        tenantId: `HTL-002`,
-        designation: 'Resort General Manager',
-        permissions: ROLE_PRESETS.Admin,
-        status: 'Active',
-        department: 'Operations',
-        location: 'Mussoorie'
-      });
-      console.log(`✅ Hotel Admin seeded: admin.bliss@stayflow.com / admin123 (Hotel: ${hotel2.name})`);
-    }
-
-    // Seed Hotel 2 Employee (Front Desk Staff)
-    const existingH2Staff = await Admin.findOne({ email: 'staff.bliss@stayflow.com' });
-    if (!existingH2Staff) {
-      await Admin.create({
-        name: 'Rahul Verma (Front Desk)',
-        email: 'staff.bliss@stayflow.com',
-        password: staffPassword,
-        role: 'Employee',
-        isOwner: false,
-        hotelId: hotel2.hotelId,
-        hotelName: hotel2.name,
-        tenantId: `HTL-002`,
-        designation: 'Front Desk Lead',
-        permissions: ROLE_PRESETS.FrontDesk,
-        status: 'Active',
-        department: 'Front Desk',
-        location: 'Mussoorie'
-      });
-      console.log(`✅ Hotel Employee seeded: staff.bliss@stayflow.com / staff123 (Hotel: ${hotel2.name})`);
-    }
 
     // 3. Backfill tenantId on any existing records missing tenantId
     await Admin.updateMany(

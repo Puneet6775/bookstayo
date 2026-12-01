@@ -269,3 +269,14 @@ body.premium-mode .motion-experience .question-list details[open] > p {
     animation: none;
   }
 }
+
+/* Scroll reveals keep content opaque: no fade-out when cards enter or leave view. */
+@media (prefers-reduced-motion: reduce) {
+  body.premium-mode .glass-header-shell .header-intro,
+  body.premium-mode .glass-header-shell .signature-header {transition:none}
+}
+/* Lenis owns desktop interpolation; don't run CSS smoothing on top of it. */
+html.lenis:has(body.premium-mode) {scroll-behavior:auto}
+@media (prefers-reduced-motion:reduce) {
+  html:has(body.premium-mode) {scroll-behavior:auto}
+}
