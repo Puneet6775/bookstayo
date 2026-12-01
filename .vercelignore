@@ -12,6 +12,7 @@ server/**
 .codex
 .aws
 **/.env*
+!client/.env.production
 **/*.zip
 **/*.tar.gz
 **/*.log

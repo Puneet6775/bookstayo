@@ -131,7 +131,7 @@ Room prices can also be edited directly under **Rooms & Inventory**. Use **Edit 
 
 ### Vercel frontend
 
-The existing Vercel project is `bookstayo` in `puneet6775s-projects`, with root directory `client` and files outside the root enabled for `shared/`. The frontend uses `https://bookstayo.onrender.com/api` as its production API. `client/vercel.json` supports direct links and refreshes on public hotel pages and `/crm`. `.vercelignore` excludes private migration/customer archives, environment files, local build output and backend source from CLI uploads.
+The existing Vercel project is `bookstayo` in `puneet6775s-projects`, with root directory `client` and files outside the root enabled for `shared/`. The frontend uses `https://bookstayo.onrender.com/api` as its production API. `client/vercel.json` supports direct links and refreshes on public hotel pages and `/crm`. `.vercelignore` excludes private migration/customer archives, private environment files, local build output and backend source from CLI uploads.
 
 Deploy from the repository root with the existing Vercel project link:
 
@@ -150,3 +150,6 @@ This publishes the frontend only. Production API endpoints must return JSON to t
 - Server configuration is private. Copy `server/.env.example` for local setup and configure real values in Render's environment settings; do not commit credentials.
 - Historical capture is a separate, opt-in CLI utility. It requires `--source=` explicitly and uses `LEGACY_CAPTURE_API_KEY` only when supplied to that command. Preserved source URLs in the archive describe where records originally came from; they are not live API dependencies.
 - Push reviewed changes to the connected `main` branch for Vercel's Git deployment. Keep the production Vercel variable `VITE_API_BASE_URL=https://bookstayo.onrender.com/api`; change it only when the backend address changes. The backend is deployed independently on Render.
+
+
+Vercel expects the variable name `VITE_API_BASE_URL` (not `VITE_API_URL`). The public `client/.env.production` contains only the Render API address and is included in deployment source as a fallback. All private server/local environment files remain excluded. If Vercel environment variables are edited, redeploy the frontend to rebuild its API connection.
