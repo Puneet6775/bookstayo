@@ -5,6 +5,8 @@ import { requireAuth, requireSuperadmin, requirePermission, isSuperadminRole, re
 import { inventory, localHotels, typeId, withInventoryLock, fail, stayWindow, peakOccupancy } from '../services/localInventory.js';
 import { defaultWebsite, validateWebsite, validateProperty, validatePackage, text, list, image } from '../services/websiteContent.js';
 import { guestDetails, publicQuote, quoteView, reserveWebsite, startWebsitePayment, confirmWebsitePayment, cancelWebsitePayment } from '../services/websiteBooking.js';
+import { composeConcierge } from '../services/concierge.js';
+import guestAccountRouter from './guestAccount.js';
 import { matchesPlace, normalizeAmenity } from '../../shared/catalogue.mjs';
 const router=Router();
 const run=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(error){next(error);}};
@@ -44,6 +46,23 @@ router.post('/website/reservations',throttle,run(async(req,res)=>res.status(201)
 router.post('/website/payments',throttle,run(async(req,res)=>res.status(201).json(await startWebsitePayment(req.body))));
 router.post('/website/payments/confirm',throttle,run(async(req,res)=>res.json(await confirmWebsitePayment(req.body))));
 router.post('/website/payments/cancel',throttle,run(async(req,res)=>res.json(await cancelWebsitePayment(req.body))));
+router.post('/website/concierge',throttle,run(async(req,res)=>{
+  const message=String(req.body.message||'').trim();
+  if(!message||message.length>500)throw fail('Ask me in a short sentence.');
+  const dates=stayWindow({checkin:req.body.checkin,checkout:req.body.checkout});
+  const hotels=(await localHotels(dates)).filter(h=>h.site?.published).map(h=>({
+    slug:h.slug,name:h.name,destination:h.city,description:String(h.site?.description||'').replace(/\s+/g,' ').trim().slice(0,280),amenities:[...new Set((h.site?.amenities||[]).map(normalizeAmenity))],
+    checkInTime:h.checkInTime,checkOutTime:h.checkOutTime,
+    roomTypes:(h.roomTypes||[]).map(r=>({id:r.optionValueId,name:r.name,nightly:r.basePrice>0?r.basePrice:null,available:r.available,maxOcc:r.maxOcc||null})).filter(r=>r.nightly)
+  }));
+  const [trips,settings]=await Promise.all([
+    TravelPackage.find({published:true}).select('title destination price -_id').lean(),
+    WebsiteSettings.findOne({key:'main'}).select('published.phone published.email').lean()
+  ]);
+  const published=settings?.published||{};
+  const site={phone:published.phone||defaultWebsite.phone,email:published.email||defaultWebsite.email,address:published.officeAddress||defaultWebsite.officeAddress,about:published.aboutBody||defaultWebsite.aboutBody};
+  res.json(composeConcierge({message,memory:req.body.memory,hotels,trips,site,dates}));
+}));
 router.post('/website/reservations/lookup',throttle,run(async(req,res)=>{
   const reference=String(req.body.reference||'').trim(),email=String(req.body.email||'').trim().toLowerCase();
   if(!reference.startsWith('WEB-')||reference.length>60||email.length>254)throw fail('Enter your website reservation reference and email.');
@@ -52,6 +71,7 @@ router.post('/website/reservations/lookup',throttle,run(async(req,res)=>{
   res.set('Cache-Control','no-store').json({reference:b.id,property:b.hotelName,roomType:b.roomType,rooms:b.quantity,checkin:b.checkIn,checkout:b.checkOut,
     checkInTime:b.checkInTime,checkOutTime:b.checkOutTime,status:b.status,paymentStatus:b.paymentStatus,total:b.amount,amountDue:b.balance});
 }));
+router.use('/website/account', throttle, guestAccountRouter);
 router.post('/website/enquiries',throttle,run(async(req,res)=>{
   const guest=guestDetails(req.body);let trip=null,hotel=null;
   if(req.body.slug){hotel=await Hotel.findOne({'site.slug':String(req.body.slug),'site.published':true}).lean();if(!hotel)throw fail('This property is not available.',404);}

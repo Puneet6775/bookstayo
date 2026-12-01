@@ -3,9 +3,10 @@ body.premium-mode .mobile-app-navigation,body.premium-mode .mobile-booking-short
 @media(max-width:700px){
  body.premium-mode{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
  body.premium-mode:has(.premium-commerce-form){padding-bottom:env(safe-area-inset-bottom,0px)}
+ body.premium-mode:has(.account-page){padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
  body.premium-mode .mobile-app-navigation{position:fixed;z-index:90;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:#fffffff5;border-top:1px solid #dce6df;box-shadow:0 -5px 24px #173c2510;backdrop-filter:blur(16px)}
- body.premium-mode .mobile-app-navigation a{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;min-height:50px;border-radius:14px;color:#63776b;font-size:12px;font-weight:600;text-decoration:none}
- body.premium-mode .mobile-app-navigation a.active{background:#eaf2e9;color:#204c39}
+ body.premium-mode .mobile-app-navigation a,body.premium-mode .mobile-app-navigation button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;min-height:50px;border-radius:14px;color:#63776b;font-size:12px;font-weight:600;text-decoration:none;background:none;border:0;font-family:inherit;width:100%;cursor:pointer;padding:0}
+ body.premium-mode .mobile-app-navigation a.active,body.premium-mode .mobile-app-navigation button.active{background:#eaf2e9;color:#204c39}
  body.premium-mode .glass-header-shell{padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px}
  body.premium-mode .glass-header-shell .header-intro{display:none}
  body.premium-mode .glass-header-shell .signature-header{height:66px}

@@ -76,6 +76,11 @@ body.premium-mode .header-icon {
   border-radius: 8px;
   position: relative;
   color: #476050;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
 }
 body.premium-mode .header-icon:hover,
 body.premium-mode .account-entry:hover {
@@ -100,6 +105,11 @@ body.premium-mode .account-entry {
   font-size: 0.8rem;
   padding: 10px 8px;
   border-radius: 7px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
 }
 body.premium-mode .header-book {
   border-radius: 8px;
@@ -163,11 +173,19 @@ body.premium-mode .drawer-account {
   display: grid;
   gap: 15px;
 }
-body.premium-mode .drawer-account a {
+body.premium-mode .drawer-account a,
+body.premium-mode .drawer-account button {
   display: flex;
   gap: 13px;
   align-items: center;
   font-size: 0.85rem;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
 }
 body.premium-mode .premium-drawer .drawer-support {
   display: flex;

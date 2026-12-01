@@ -22,6 +22,8 @@ import "./catalogue.css";
 import { BookingPanel } from "./BookingPanel";
 import {CompanyDetails} from "./CompanyDetails";
 import {AboutPage} from "./AboutPage";
+import { AssistDock } from "./Concierge";
+import { AccountModal, AccountRedirect } from "./Account";
 import { Photo } from "./Photo";
 import { SearchForm } from "./SearchForm";
 import React, { useEffect, useState } from "react";
@@ -73,6 +75,7 @@ import "./integration.css";
 import "./mobile.css";
 import {MobileNavigation,MobileBookingShortcut} from "./MobileNavigation";
 const InfoIcon = () => <CircleHelp size={17} aria-hidden="true" />;
+type FooterDestination = { name: string; image: string; tag?: string | null };
 function App() {
   const location = useLocation();
   const {site}=usePremium();
@@ -85,6 +88,7 @@ function App() {
         Skip to content
       </a>
       <Header />
+      <AccountModal />
       <main id="main">
         <MotionExperience routeKey={location.pathname}>
           <Routes>
@@ -104,34 +108,19 @@ function App() {
             <Route path="/about" element={<Info kind="about" />} />
             <Route path="/about-us" element={<Navigate replace to="/about" />} />
             <Route path="/contact" element={<Info kind="contact" />} />
-            <Route path="/account" element={<Info kind="account" />} />
-            <Route path="/bookings" element={<FindBooking />} />
+            <Route path="/account" element={<AccountRedirect />} />
+            <Route path="/account/register" element={<AccountRedirect />} />
+            <Route path="/account/verify" element={<AccountRedirect />} />
+            <Route path="/bookings" element={<AccountRedirect />} />
             <Route path="/saved" element={<Saved />} />
             <Route path="*" element={<Info kind="missing" />} />
           </Routes>
         </MotionExperience>
       </main>
       <Footer />
-      <ContactFloat />
+      <AssistDock />
       <MobileNavigation />
     </>
-  );
-}
-function ContactFloat() {
-  const { site } = usePremium();
-  const digits = String(site.phone || "").replace(/\D/g, "");
-  if (!digits) return null;
-  return (
-    <div className="contact-float">
-      <a className="contact-float-call" href={`tel:+${digits}`} aria-label={`Call ${site.phone}`}>
-        <Phone size={22} />
-      </a>
-      <a className="contact-float-whatsapp" href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${site.phone}`}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="currentColor" d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.6 5.96L0 24l6.3-1.65a11.86 11.86 0 0 0 5.76 1.47h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.44Zm-8.45 17.67h-.01a9.86 9.86 0 0 1-5.02-1.38l-.36-.21-3.74.98 1-3.64-.24-.37a9.84 9.84 0 0 1-1.51-5.26c0-5.45 4.43-9.88 9.88-9.88 2.64 0 5.12 1.03 6.98 2.9a9.82 9.82 0 0 1 2.89 6.98c0 5.45-4.43 9.88-9.87 9.88Zm5.41-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.25-.46-2.38-1.47-.88-.78-1.47-1.75-1.64-2.04-.17-.3-.02-.46.13-.6.13-.14.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.5 0 1.47 1.07 2.89 1.22 3.09.15.2 2.11 3.22 5.11 4.52.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.58-.08 1.76-.72 2.01-1.42.25-.69.25-1.28.17-1.41-.07-.12-.27-.2-.57-.35Z" />
-        </svg>
-      </a>
-    </div>
   );
 }
 const nav = [
@@ -292,7 +281,7 @@ function Home() {
   );
 }
 function DestinationGrid() {
-  const { destinations }=usePremium();
+  const { destinations }: { destinations: FooterDestination[] } = usePremium();
   return (
     <div className="destination-grid">
       {destinations.map((d) => (
@@ -390,7 +379,7 @@ function PropertyCard({ p }: { p: Property }) {
   );
 }
 function Saved() {
-  const { properties }=usePremium();
+  const { properties }: { properties: Property[] } = usePremium();
   const { ids } = useSavedStays();
   const selected = properties.filter((p) => ids.includes(p.id));
   return (
@@ -425,7 +414,7 @@ function Saved() {
   );
 }
 function Destinations() {
-  const { allDestinations }=usePremium();
+  const { allDestinations }: { allDestinations: string[] } = usePremium();
   const [destinationQuery, setDestinationQuery] = useState("");
   const filteredDestinations = allDestinations.filter((d) =>
     d.toLowerCase().includes(destinationQuery.toLowerCase()),
@@ -471,7 +460,17 @@ function Destinations() {
 }
 const Results = HotelResults;
 function Detail() {
-  const { properties, isPending, isError, refetch }=usePremium();
+  const {
+    properties,
+    isPending,
+    isError,
+    refetch,
+  }: {
+    properties: Property[];
+    isPending: boolean;
+    isError: boolean;
+    refetch: () => Promise<unknown>;
+  } = usePremium();
   const { id } = useParams();
   const p = properties.find((x) => x.id === id);
   const [room, setRoom] = useState("");
@@ -797,9 +796,7 @@ function Footer() {
           <p>
             {site.footerText}
           </p>
-          <small>
-            Handpicked stays. Direct reservations.
-          </small>
+          <CompanyDetails />
         </div>
         <div>
           <h3>Explore</h3>
@@ -812,7 +809,7 @@ function Footer() {
         <div className="footer-destinations">
           <h3>Your next destination</h3>
           <div className="footer-destination-list">
-            {destinations.map((d) => (
+            {destinations.map((d: { name: string }) => (
               <Link
                 key={d.name}
                 to={"/destinations/" + encodeURIComponent(d.name)}
@@ -842,7 +839,6 @@ function Footer() {
           </a>
         </div>
       </div>
-      <CompanyDetails/>
       <div className="footer-bottom">
         <span>
           © {new Date().getFullYear()} BookStayo · Any Hotel Booking Private

@@ -561,6 +561,20 @@ export const Quotation = mongoose.model('Quotation', QuotationSchema);
 
 
 // Website and CRM share the existing Hotel, Room and Booking collections.
+const WebsiteAccountSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  email: { type: String, lowercase: true, trim: true },
+  phone: { type: String },
+  passwordHash: { type: String, required: true },
+  verified: { type: Boolean, default: false },
+  verifyChannel: { type: String, default: '' },
+  verifyCodeHash: { type: String, default: '' },
+  verifyExpires: { type: Date, default: null }
+}, { timestamps: true });
+WebsiteAccountSchema.index({ email: 1 }, { unique: true, sparse: true });
+WebsiteAccountSchema.index({ phone: 1 }, { unique: true, sparse: true });
+export const WebsiteAccount = mongoose.model('WebsiteAccount', WebsiteAccountSchema);
+
 export const WebsiteSettings = mongoose.model('WebsiteSettings', new mongoose.Schema({
   key: { type: String, required: true, unique: true },
   draft: mongoose.Schema.Types.Mixed, published: mongoose.Schema.Types.Mixed, publishedAt: Date

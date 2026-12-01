@@ -1,5 +1,5 @@
 import { usePremium } from "./CRMContext";
-import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -24,6 +24,7 @@ import {
 import { Logo } from "./Logo";
 import { Photo } from "./Photo";
 import { useSavedStays } from "./SavedStays";
+import { guestSession, openAccount, subscribeGuest } from "../accountSession";
 import { destinationImage } from "../../../../shared/destinationImages.mjs";
 import { normalizePlace } from "../../../../shared/catalogue.mjs";
 const navigation = [
@@ -36,6 +37,7 @@ const navigation = [
 ];
 export function Header() {
   const { site,allDestinations,destinations }=usePremium();
+  const session = useSyncExternalStore(subscribeGuest, guestSession, () => null);
   const [open, setOpen] = useState(false);
   const [destinationOpen, setDestinationOpen] = useState(false);
   const [preview, setPreview] = useState("");
@@ -238,13 +240,13 @@ export function Header() {
             <Heart size={19} />
             {ids.length > 0 && <span>{ids.length}</span>}
           </Link>
-          <Link className="header-icon" to="/bookings" aria-label="My Bookings">
+          <button className="header-icon" type="button" aria-label="My Bookings" onClick={() => openAccount(session ? "bookings" : "signin")}>
             <Ticket size={19} />
-          </Link>
-          <Link className="account-entry" to="/account">
+          </button>
+          <button className="account-entry" type="button" onClick={() => openAccount(session ? "bookings" : "signin")}>
             <UserRound size={18} />
-            <span>Sign in</span>
-          </Link>
+            <span>{session ? session.name.split(" ")[0] : "Sign in"}</span>
+          </button>
         </div>
         <Link className="button compact header-book" to="/stays">
           <span>Book a stay</span>
@@ -293,20 +295,31 @@ export function Header() {
                 ))}
               </div>
               <div className="drawer-account">
-                {[
-                  { label: "Saved stays", path: "/saved", icon: Heart },
-                  { label: "My Bookings", path: "/bookings", icon: Ticket },
-                  {
-                    label: "Login / Register",
-                    path: "/account",
-                    icon: UserRound,
-                  },
-                ].map(({ label, path, icon: Icon }) => (
-                  <Link key={path} to={path} onClick={() => setOpen(false)}>
-                    <Icon size={18} />
-                    {label}
-                  </Link>
-                ))}
+                <Link to="/saved" onClick={() => setOpen(false)}>
+                  <Heart size={18} />
+                  Saved stays
+                </Link>
+                <button type="button" onClick={() => { setOpen(false); openAccount(session ? "bookings" : "signin"); }}>
+                  <Ticket size={18} />
+                  My Bookings
+                </button>
+                {session ? (
+                  <button type="button" onClick={() => { setOpen(false); openAccount("bookings"); }}>
+                    <UserRound size={18} />
+                    Your account
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => { setOpen(false); openAccount("signin"); }}>
+                      <UserRound size={18} />
+                      Sign in
+                    </button>
+                    <button type="button" onClick={() => { setOpen(false); openAccount("register"); }}>
+                      <UserRound size={18} />
+                      Create an account
+                    </button>
+                  </>
+                )}
               </div>
               <a className="drawer-support" href={`tel:${site.phone}`}>
                 <Phone size={18} />

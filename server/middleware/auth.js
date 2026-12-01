@@ -48,6 +48,9 @@ export async function requireAuth(req, res, next) {
 
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, ENV.JWT_SECRET);
+    if (decoded?.kind === 'guest') {
+      return res.status(401).json({ error: 'Invalid or expired authentication token' });
+    }
     let admin = null;
     if (decoded?.id && mongoose.Types.ObjectId.isValid(decoded.id)) {
       admin = await Admin.findById(decoded.id);

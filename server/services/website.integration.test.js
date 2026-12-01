@@ -13,7 +13,7 @@ const uri=process.env.TEST_MONGODB_URI;
 test('one database: CMS, private settings, website checkout, CRM stock and simultaneous bookings', {skip:!uri}, async t=>{
   assert.match(uri,/_website_test(?:\?|$)/,'Use an isolated database ending in _website_test');
   await mongoose.connect(uri);
-  const collections=[models.Admin,models.Hotel,models.Room,models.Booking,models.Invoice,models.Guest,models.RoomControl,models.WebsiteSettings,models.TravelPackage,models.InventoryLock,models.AuditLog,models.Lead,models.Notification,models.ImportedContent,models.MigrationBatch];
+  const collections=[models.Admin,models.Hotel,models.Room,models.Booking,models.Invoice,models.Guest,models.RoomControl,models.WebsiteSettings,models.TravelPackage,models.InventoryLock,models.AuditLog,models.Lead,models.Notification,models.ImportedContent,models.MigrationBatch,models.WebsiteAccount];
   for(const Model of collections){await Model.deleteMany({});await Model.init();}
   const app=express();app.use(express.json());app.use('/api',websiteRouter);app.use('/api',crmRouter);app.use((error,req,res,next)=>res.status(error.statusCode||500).json({error:error.message}));
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
