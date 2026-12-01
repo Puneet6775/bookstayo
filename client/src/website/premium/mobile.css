@@ -1,0 +1,65 @@
+/* Public-site mobile shell. Keep native touch scrolling and safe-area clearance. */
+body.premium-mode .mobile-app-navigation,body.premium-mode .mobile-booking-shortcut{display:none}
+@media(max-width:700px){
+ body.premium-mode{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+ body.premium-mode:has(.premium-commerce-form){padding-bottom:env(safe-area-inset-bottom,0px)}
+ body.premium-mode .mobile-app-navigation{position:fixed;z-index:90;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:#fffffff5;border-top:1px solid #dce6df;box-shadow:0 -5px 24px #173c2510;backdrop-filter:blur(16px)}
+ body.premium-mode .mobile-app-navigation a{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;min-height:50px;border-radius:14px;color:#63776b;font-size:12px;font-weight:600;text-decoration:none}
+ body.premium-mode .mobile-app-navigation a.active{background:#eaf2e9;color:#204c39}
+ body.premium-mode .glass-header-shell{padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px}
+ body.premium-mode .glass-header-shell .header-intro{display:none}
+ body.premium-mode .glass-header-shell .signature-header{height:66px}
+ body.premium-mode .signature-header .menu-button,body.premium-mode .close{min-width:44px;min-height:44px}
+ body.premium-mode .premium-drawer{max-height:100dvh;overflow-y:auto;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+ body.premium-mode input:not([type=checkbox]):not([type=radio]),body.premium-mode select,body.premium-mode textarea{font-size:16px;min-width:0}
+ body.premium-mode .button{min-height:48px;font-size:14px}
+ body.premium-mode .search-fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}
+ body.premium-mode .search-fields>.destination-autocomplete{grid-column:1/-1;border-bottom:1px solid #dce6df;padding:12px 8px}
+ body.premium-mode .search-fields>label{grid-column:span 3;padding:14px 8px;border-right:0;border-bottom:1px solid #dce6df;min-width:0}
+ body.premium-mode .search-fields>label.count{grid-column:span 2}
+ body.premium-mode .search-fields>label span,body.premium-mode .destination-autocomplete>span{font-size:11px;letter-spacing:1px}
+ body.premium-mode .search-fields>button{grid-column:1/-1;width:100%;margin-top:12px}
+ body.premium-mode .destination-suggestions{left:0;right:0;width:auto;max-height:min(320px,45dvh);overscroll-behavior:contain}
+ body.premium-mode .destination-suggestions button{min-height:56px}
+ body.premium-mode .search-form{padding:12px;border-radius:20px}
+ body.premium-mode .hero{min-height:520px;height:72svh;max-height:680px}
+ body.premium-mode .hero-copy h1{font-size:clamp(38px,10vw,56px)}
+ body.premium-mode .destination-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ body.premium-mode .destination-card{height:240px}
+ body.premium-mode .destination-card h3{font-size:clamp(21px,6vw,28px);overflow-wrap:anywhere}
+ body.premium-mode .destination-card span{font-size:11px;min-height:36px}
+ body.premium-mode .hotel-search-shell{padding:0 16px}
+ body.premium-mode .hotel-results-heading{align-items:start;flex-wrap:wrap}
+ body.premium-mode .hotel-results-heading h1{font-size:32px;line-height:1.15}
+ body.premium-mode .hotel-sort-bar{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain}
+ body.premium-mode .hotel-sort-bar button{flex:0 0 auto;min-height:44px;font-size:13px;white-space:nowrap}
+ body.premium-mode .hotel-result{border-radius:20px;overflow:hidden}
+ body.premium-mode .hotel-result-photos>a{height:220px}
+ body.premium-mode .hotel-wishlist{min-height:44px;min-width:44px}
+ body.premium-mode .hotel-photo-strip button{min-height:44px;min-width:44px}
+ body.premium-mode .hotel-check{min-height:44px}
+ body.premium-mode .hotel-local-search{min-height:48px}
+ body.premium-mode .hotel-detail-page{padding-left:16px;padding-right:16px}
+ body.premium-mode .property-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;scrollbar-width:none}
+ body.premium-mode .property-tabs>a{flex:0 0 auto;white-space:nowrap;min-height:44px}
+ body.premium-mode .booking-panel{scroll-margin-top:100px;padding:20px}
+ body.premium-mode .panel-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.premium-mode .panel-fields input{width:100%;min-height:48px}
+ body.premium-mode .mobile-booking-shortcut{display:flex;position:fixed;right:16px;bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:80;align-items:center;gap:10px;border-radius:30px;padding:13px 20px;background:#204c39;color:white;box-shadow:0 6px 24px #163b3540;font-size:14px;font-weight:600;min-height:48px}
+ body.premium-mode .contact-float{bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+ body.premium-mode:has(.mobile-booking-shortcut) .contact-float{bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+ body.premium-mode .property-info-modal{max-height:calc(100dvh - 32px);max-width:calc(100vw - 24px)}
+ body.premium-mode .property-lightbox{inset:0;border-radius:0;padding-top:calc(16px + env(safe-area-inset-top,0px));padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+ body.premium-mode .hotel-room-card .room-option{flex-wrap:wrap}
+}
+@media(hover:none){body.premium-mode .destination-card:hover img,body.premium-mode .hotel-result-photos>a:hover>img{transform:none}}
+body.premium-mode .booking-panel-anchor{min-width:0;scroll-margin-top:100px}
+@media(min-width:1001px){body.premium-mode .booking-panel-anchor .booking-panel{position:sticky;top:145px}}
+@media(max-width:700px){
+ body.premium-mode .koa-greet,body.premium-mode .contact-float:has(.koa-slot)>a{display:none}
+ body.premium-mode .koa-slot{width:64px;height:64px}
+ body.premium-mode .koa-launcher{width:64px;height:64px}
+ body.premium-mode .koa-panel{max-height:calc(100dvh - 210px)}
+}
+html.lenis body.premium-mode .booking-panel-anchor{scroll-margin-top:0}
+body.premium-mode .mobile-booking-shortcut.is-near-booking{display:none}

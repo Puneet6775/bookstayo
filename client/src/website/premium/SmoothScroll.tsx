@@ -8,7 +8,7 @@ export function SmoothScroll({disabled}:{disabled:boolean}){
  const engine=useRef<Lenis|null>(null),location=useLocation();
  const [finePointer,setFinePointer]=useState(false);
  useEffect(()=>{
-  const media=window.matchMedia('(pointer: fine)');const sync=()=>setFinePointer(media.matches);sync();
+  const media=window.matchMedia('(pointer: fine) and (min-width: 701px)');const sync=()=>setFinePointer(media.matches);sync();
   media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync);
  },[]);
  useEffect(()=>{

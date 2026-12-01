@@ -68,6 +68,8 @@ import "./style.css";
 import "./frontend.css";
 import "./animations.css";
 import "./integration.css";
+import "./mobile.css";
+import {MobileNavigation,MobileBookingShortcut} from "./MobileNavigation";
 const InfoIcon = () => <CircleHelp size={17} aria-hidden="true" />;
 function App() {
   const location = useLocation();
@@ -108,6 +110,7 @@ function App() {
       </main>
       <Footer />
       <ContactFloat />
+      <MobileNavigation />
     </>
   );
 }
@@ -510,6 +513,7 @@ function Detail() {
           Policies
         </a>
       </nav>
+      <MobileBookingShortcut/>
       <div className="detail-layout">
         <div>
           <PropertyInformation key={p.id} property={p}/>
@@ -534,7 +538,7 @@ function Detail() {
             </label><RoomMore room={type}/></div>
           ); })}</section>
         </div>
-        <BookingPanel key={p.id} property={p} room={room || p.roomTypes[0]?.name || ""} />
+        <div id="stay-booking" className="booking-panel-anchor"><BookingPanel key={p.id} property={p} room={room || p.roomTypes[0]?.name || ""} /></div>
       </div>
       {!!p.destination&&<section className="related-stays" aria-labelledby="related-stays-title"><div className="section-head"><div><p className="eyebrow">STAY A LITTLE CLOSER</p><h2 id="related-stays-title">More stays in {p.destination}</h2><p>Explore other BookStayo properties in the same destination.</p></div><Link className="text-link" to={`/destinations/${encodeURIComponent(p.destination)}`}>Explore {p.destination}</Link></div>{properties.some(x=>x.id!==p.id&&normalizePlace(x.destination)===normalizePlace(p.destination)) ? <div className="property-grid">{properties.filter(x=>x.id!==p.id&&normalizePlace(x.destination)===normalizePlace(p.destination)).slice(0,3).map(x=><PropertyCard key={x.id} p={x}/>)}</div> : <p>Looking for another option nearby? <Link className="text-link" to={`/contact?propertyName=${encodeURIComponent(`stays near ${p.name}`)}`}>Ask our local team</Link></p>}</section>}
     </section>
