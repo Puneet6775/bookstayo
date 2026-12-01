@@ -126,3 +126,4 @@ Destination results use comparison rows with photo previews, price/tax summaries
 
 Room prices can also be edited directly under **Rooms & Inventory**. Use **Edit price & discount** on a card, or click the room to open its details drawer. Set regular weekday/weekend rates and a percentage discount; enter 0% to remove it. The shared pricing engine applies the discount before GST to future quotes without rewriting historical reservations. **Open** saves available stock and approves the imported inventory for that room type; **Sold Out** sets availability to zero. Real housekeeping blocks remain enforced.
 # bookstayo
+# bookstayo
