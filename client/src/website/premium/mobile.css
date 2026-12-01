@@ -55,7 +55,7 @@ body.premium-mode .mobile-app-navigation,body.premium-mode .mobile-booking-short
 }
 @media(hover:none){body.premium-mode .destination-card:hover img,body.premium-mode .hotel-result-photos>a:hover>img{transform:none}}
 body.premium-mode .booking-panel-anchor{min-width:0;scroll-margin-top:100px}
-@media(min-width:1001px){body.premium-mode .booking-panel-anchor .booking-panel{position:sticky;top:145px}}
+@media(min-width:1001px){body.premium-mode .hotel-detail-page .booking-panel-anchor{align-self:stretch}body.premium-mode .booking-panel-anchor .booking-panel{position:sticky;top:145px;z-index:2;max-height:calc(100dvh - 165px);overflow:auto}}
 @media(max-width:700px){
  body.premium-mode .koa-greet,body.premium-mode .contact-float:has(.koa-slot)>a{display:none}
  body.premium-mode .koa-slot{width:64px;height:64px}

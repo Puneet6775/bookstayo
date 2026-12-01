@@ -80,6 +80,7 @@ body.premium-mode .hotel-detail-card .eyebrow{font-size:11px}
 body.premium-mode .hotel-section-title{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap}
 body.premium-mode .hotel-section-title h2,body.premium-mode .hotel-section-title h3{margin:0}
 body.premium-mode .hotel-amenity-summary{border-top:1px solid #e7ece3;margin-top:22px;padding-top:23px}
+body.premium-mode .hotel-facilities-card .hotel-amenity-summary{border-top:0;margin-top:18px;padding-top:0}
 body.premium-mode .hotel-amenity-summary .amenity-tags{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:15px}
 body.premium-mode .hotel-dining-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:20px}
 body.premium-mode .hotel-dining-grid>button{padding:0;border:1px solid #e4eade;border-radius:12px;background:white;overflow:hidden;text-align:left}

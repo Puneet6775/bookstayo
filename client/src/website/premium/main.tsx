@@ -526,12 +526,8 @@ function Detail() {
       <MobileBookingShortcut/>
       <div className="detail-layout">
         <div className="detail-primary">
-         <div className="property-details-content">
-          <PropertyInformation key={p.id} property={p}/>
-          {(p.videos||[]).length>0&&<section className="hotel-detail-card"><h2>A glimpse of your stay</h2>{p.videos?.map(src=><video key={src} src={src} controls preload="metadata" style={{width:"100%",borderRadius:12,margin:"20px 0"}}/>)}</section>}
-         </div>
           <section className="hotel-detail-card hotel-room-section" aria-busy={availability.isFetching}>
-          <h2 id="rooms">Choose your room</h2>
+          <h2 id="rooms">A room to unwind</h2>
           {availability.isFetching&&<p role="status">Updating prices and availability for your stay…</p>}
           {availability.isError&&<p role="alert">We couldn’t update availability. <button className="hotel-more-link" onClick={()=>availability.refetch()}>Try again</button></p>}
           {!p.roomTypes.length&&<div className="room-enquiry"><h3>Your stay, arranged with the team.</h3><p>Contact us for accommodation options, the latest rates and availability.</p><Link className="text-link" to={`/contact?property=${p.slug}&propertyName=${encodeURIComponent(p.name)}`}>Enquire about this property</Link></div>}
@@ -551,6 +547,10 @@ function Detail() {
               <strong>{!!type.discountPercent&&<small className="text-emerald-700">{type.discountPercent}% off · <s>{money(type.nightlyBeforeDiscount||0)}</s></small>}{type.nightly ? money(type.nightly) : "On request"}<small>per night</small></strong>
             </label><RoomMore room={type}/></div>
           ); })}</section>
+         <div className="property-details-content">
+          <PropertyInformation key={p.id} property={p}/>
+          {(p.videos||[]).length>0&&<section className="hotel-detail-card"><h2>A glimpse of your stay</h2>{p.videos?.map(src=><video key={src} src={src} controls preload="metadata" style={{width:"100%",borderRadius:12,margin:"20px 0"}}/>)}</section>}
+         </div>
         </div>
         <div id="stay-booking" className="booking-panel-anchor"><BookingPanel key={p.id} property={p} room={room || p.roomTypes[0]?.name || ""} values={stayValues} onChange={setStayValues} /></div>
       </div>
