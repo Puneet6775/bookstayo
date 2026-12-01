@@ -10,3 +10,8 @@ server/.env
 
 # Private source exports and migration archives
 migration-data/
+.vercel
+.env*
+
+# Safe configuration templates contain placeholders only.
+!**/.env.example

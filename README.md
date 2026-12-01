@@ -100,7 +100,7 @@ In `/crm`, open **Website Manager → Captured source content** as the owner to 
 Capture and import utilities (migration only; the old website is not a runtime dependency):
 
 ```bash
-node server/scripts/captureLegacyApi.mjs
+node server/scripts/captureLegacyApi.mjs --source=https://your-authorized-source/api
 node server/scripts/captureLegacyWebsite.mjs
 python3 server/scripts/extractLegacyWebsite.py
 node server/scripts/finalizeLegacyArchive.mjs
@@ -127,3 +127,26 @@ Destination results use comparison rows with photo previews, price/tax summaries
 Room prices can also be edited directly under **Rooms & Inventory**. Use **Edit price & discount** on a card, or click the room to open its details drawer. Set regular weekday/weekend rates and a percentage discount; enter 0% to remove it. The shared pricing engine applies the discount before GST to future quotes without rewriting historical reservations. **Open** saves available stock and approves the imported inventory for that room type; **Sold Out** sets availability to zero. Real housekeeping blocks remain enforced.
 # bookstayo
 # bookstayo
+
+
+### Vercel frontend
+
+The existing Vercel project is `bookstayo` in `puneet6775s-projects`, with root directory `client` and files outside the root enabled for `shared/`. The frontend uses `https://bookstayo.onrender.com/api` as its production API. `client/vercel.json` supports direct links and refreshes on public hotel pages and `/crm`. `.vercelignore` excludes private migration/customer archives, environment files, local build output and backend source from CLI uploads.
+
+Deploy from the repository root with the existing Vercel project link:
+
+```bash
+vercel deploy --prod --yes --scope puneet6775s-projects --build-env VITE_API_BASE_URL=https://bookstayo.onrender.com/api --archive=tgz
+```
+
+This publishes the frontend only. Production API endpoints must return JSON to the frontend; a hosting browser-verification page cannot serve as an API response. Backend changes require the separate server deployment.
+
+
+### Current production connections
+
+- Website and staff panel: `https://bookstayo.vercel.app` and `/crm`.
+- Backend API: `https://bookstayo.onrender.com/api`.
+- The backend stores catalogue, inventory and reservations in MongoDB. It does not call the previous website API. Obsolete `BOOKSTAYO_*` connection settings have been removed from the local server environment; Render does not need them either.
+- Server configuration is private. Copy `server/.env.example` for local setup and configure real values in Render's environment settings; do not commit credentials.
+- Historical capture is a separate, opt-in CLI utility. It requires `--source=` explicitly and uses `LEGACY_CAPTURE_API_KEY` only when supplied to that command. Preserved source URLs in the archive describe where records originally came from; they are not live API dependencies.
+- Push reviewed changes to the connected `main` branch for Vercel's Git deployment. Keep the production Vercel variable `VITE_API_BASE_URL=https://bookstayo.onrender.com/api`; change it only when the backend address changes. The backend is deployed independently on Render.

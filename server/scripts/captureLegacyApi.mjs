@@ -1,12 +1,14 @@
 // One-time, read-only capture. This is not imported by the running CRM.
-import dotenv from '../node_modules/dotenv/lib/main.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'../..');
-const config=dotenv.config({path:path.join(root,'server/.env')}).parsed||{};
-const directory=path.resolve(process.argv[2]||path.join(root,'migration-data/bookstayo-2026-11-30'));
-const base=(config.BOOKSTAYO_API_BASE||'https://bookstayo.com/api').replace(/\/$/,'');
-const key=config.BOOKSTAYO_API_KEY;
+const source=process.argv.find(arg=>arg.startsWith('--source='))?.slice(9);
+if(!source)throw new Error('Historical capture is disabled by default. Supply --source=https://your-authorized-source/api and, if required, LEGACY_CAPTURE_API_KEY. This utility never reads the CRM server environment.');
+const sourceURL=new URL(source);
+if(!['https:','http:'].includes(sourceURL.protocol)||sourceURL.username||sourceURL.password)throw new Error('Use an HTTP(S) source URL without embedded credentials.');
+const directory=path.resolve(process.argv.slice(2).find(arg=>!arg.startsWith('--'))||path.join(root,'migration-data/bookstayo-2026-11-30'));
+const base=source.replace(/\/$/,'');
+const key=process.env.LEGACY_CAPTURE_API_KEY||'';
 await fs.mkdir(path.join(directory,'api'),{recursive:true,mode:0o700});
 let manifest;try{manifest=JSON.parse(await fs.readFile(path.join(directory,'api-manifest.json'),'utf8'));}catch{manifest={capturedAt:new Date().toISOString(),requests:[],failures:[],hotels:[],orders:[]};}
 let lastRequest=0;
