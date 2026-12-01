@@ -170,7 +170,7 @@ export function Header() {
                               {title}
                             </h3>
                             <div className="destination-menu-columns">
-                              {places.map((place) => (
+                              {places.map((place: string) => (
                                 <Link
                                   key={place}
                                   to={"/destinations/" + encodeURIComponent(place)}

@@ -8,7 +8,7 @@ const params = new URLSearchParams(window.location.search)
 const isCRM = window.location.pathname === '/crm' || window.location.pathname.startsWith('/crm/') || window.location.hostname.startsWith('crm.') || params.has('quotationId') || params.has('quotation') || params.has('token')
 if (!isCRM) document.body.classList.add('premium-mode')
 else document.title = 'BookStayo CRM'
-const App = () => <Suspense fallback={<div className="p-8" role="status">Loading BookStayo…</div>}>{isCRM ? <CRM /> : <Website />}</Suspense>
+const App = () => <Suspense fallback={<div className="startup-loader" role="status" aria-label="Loading"><span className="startup-loader__spinner" aria-hidden="true" /></div>}>{isCRM ? <CRM /> : <Website />}</Suspense>
 import './index.css'
 
 const queryClient = new QueryClient({
