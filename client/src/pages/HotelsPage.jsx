@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Search, MapPin, BedDouble, IndianRupee, ChevronLeft, ChevronRight, Image as ImageIcon, CalendarPlus } from 'lucide-react';
+import { Search, MapPin, BedDouble, IndianRupee, ChevronLeft, ChevronRight, Image as ImageIcon, CalendarPlus, Plus } from 'lucide-react';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
+import { HotelWorkspace } from './HotelWorkspace';
 
 function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
   const gallery = Array.isArray(hotel.gallery) && hotel.gallery.length > 0
@@ -210,7 +211,7 @@ function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
               onOpenHotel && onOpenHotel(hotel);
             }}
           >
-            View Rooms
+            View hotel
           </Button>
         </div>
       </div>
@@ -218,8 +219,9 @@ function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
   );
 }
 
-export function HotelsPage({ hotels = [], onOpenHotel, onBookHotel }) {
+export function HotelsPage({ hotels = [], onBookHotel }) {
   const [search, setSearch] = useState('');
+  const [workspace, setWorkspace] = useState(null);
 
   const filtered = hotels.filter((hotel) => {
     if (!search) return true;
@@ -231,16 +233,31 @@ export function HotelsPage({ hotels = [], onOpenHotel, onBookHotel }) {
     );
   });
 
+  if (workspace) {
+    const current = workspace === 'new' ? null : hotels.find((hotel) => Number(hotel.hotelId) === Number(workspace));
+    return (
+      <HotelWorkspace
+        hotels={hotels}
+        hotel={current}
+        creating={workspace === 'new'}
+        onBack={() => setWorkspace(null)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 pb-12">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Hotels</h2>
-          <p className="text-xs text-slate-500">Properties, room types, and gallery photos mapped from BookStayo</p>
+          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Properties & Hotels</h2>
+          <p className="text-xs text-slate-500">Add a hotel, then open it to add rooms, photos, and the story guests see on the website.</p>
         </div>
-        <span className="px-3 py-1 text-xs font-bold rounded-full bg-lime-100 text-lime-800">
-          {filtered.length} hotels
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="px-3 py-1 text-xs font-bold rounded-full bg-lime-100 text-lime-800">
+            {filtered.length} hotels
+          </span>
+          <Button size="sm" icon={Plus} onClick={() => setWorkspace('new')}>Add Hotel</Button>
+        </div>
       </div>
 
       <div className="p-4 bg-white rounded-2xl border border-slate-100 shadow-subtle">
@@ -266,7 +283,7 @@ export function HotelsPage({ hotels = [], onOpenHotel, onBookHotel }) {
             <HotelCard
               key={hotel.hotelId || hotel.id}
               hotel={hotel}
-              onOpenHotel={onOpenHotel}
+              onOpenHotel={(hotel) => setWorkspace(hotel.hotelId)}
               onBookHotel={onBookHotel}
             />
           ))}

@@ -39,7 +39,8 @@ export function buildLegacyPlan({api,pages,media,existingHotels=[],existingRooms
   if(existing?.address && h.location_address && existing.address!==h.location_address)hotelIssues.push('Existing CRM address differs from the source; existing value preserved.');
   const rooms=(payload.room_types||[]).map(r=>{
    const attributes=page?.roomInputs.find(input=>String(input.attributes.value)===String(r.option_value_id))?.attributes||{};
-   const maxOcc=Number(attributes['data-max-guests'])||0;
+   const reportedGuests=Number(attributes['data-max-guests'])||0;
+   const maxOcc=reportedGuests>1?reportedGuests:0;
    const category=galleryPayload.find(g=>normalizeName(g.category)===normalizeName(r.name));
    const roomImages=(category?.images||[]).map(local).filter(Boolean);
    const price=Number(r.price)||0,quantity=Number(r.quantity)||0;
@@ -48,7 +49,7 @@ export function buildLegacyPlan({api,pages,media,existingHotels=[],existingRooms
    const previous=existingRooms.find(room=>room.hotelId===hotelId&&(Number(room.optionValueId)===Number(r.option_value_id)||normalizeName(room.type)===normalizeName(r.name)));
    return {hotelId,hotelName:h.name,number:previous?.number||`H${hotelId}-R${r.option_value_id}`,type:r.name,optionValueId:Number(r.option_value_id),basePrice:price,quantity,maxOcc:maxOcc||2,
     images:roomImages.length?roomImages:gallery.slice(0,8),amenities:previous?.amenities||[],status:'Available',
-    sourceData:{legacyHotelId:legacyId,legacyRoomTypeId:r.option_value_id,raw:r,quickFacts:attributes,capacityVerified:maxOcc>0,importedFrom:'https://bookstayo.com',capturedAt:api.capturedAt}};
+    sourceData:{legacyHotelId:legacyId,legacyRoomTypeId:r.option_value_id,raw:r,quickFacts:attributes,capacityVerified:maxOcc>1,importedFrom:'https://bookstayo.com',capturedAt:api.capturedAt}};
   });
   const amenities=[...new Set(page?.amenities||[])];
   const sourceData={legacyHotelId:legacyId,sourceUrl:`https://bookstayo.com/hotels/${h.slug}`,capturedAt:api.capturedAt,raw:payload,

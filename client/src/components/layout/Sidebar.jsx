@@ -84,7 +84,6 @@ export function Sidebar({
         ...(isSuperadmin || hasPermission(adminUser, 'hotel_settings.view') ? [
           { id: 'settings', label: 'Hotel Settings', icon: Settings, perm: 'hotel_settings.view' }
         ] : []),
-        { id: 'website', label: 'Website & Bookings', icon: Building2, perm: 'hotel_settings.view' },
         { id: 'documents', label: 'Documents', icon: FileCheck, perm: 'dashboard.view' },
       ]
     }

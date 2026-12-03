@@ -1,0 +1,299 @@
+import React, { useState } from 'react';
+import { ArrowLeft, BedDouble, Image as ImageIcon, Plus, Save } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '../api/client';
+import { Button } from '../components/common/Button';
+import { showToast } from '../components/common/Toast';
+
+const fieldClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800';
+
+function slugify(value) {
+  return String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+}
+
+function readImage(file, onLoad, onError) {
+  if (!file) return;
+  if (file.size > 3 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    onError('Choose a JPEG, PNG or WebP image under 3 MB.');
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => onLoad(String(reader.result || ''));
+  reader.readAsDataURL(file);
+}
+
+function Field({ label, children }) {
+  return (
+    <label className="block space-y-1.5 text-sm font-medium text-slate-700">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function PhotoField({ label, value, onChange }) {
+  return (
+    <Field label={label}>
+      <div className="flex flex-wrap items-center gap-3">
+        <input className={fieldClass} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Paste an image URL or upload" />
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+          <ImageIcon className="h-4 w-4" /> Upload
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => readImage(e.target.files?.[0], onChange, (message) => showToast.error(message))} />
+        </label>
+      </div>
+      {value && <img src={value} alt="" className="mt-2 h-36 w-full max-w-sm rounded-xl object-cover" />}
+    </Field>
+  );
+}
+
+export function blankHotel(hotels) {
+  const nextId = hotels.reduce((max, hotel) => Math.max(max, Number(hotel.hotelId) || 0), 0) + 1;
+  return {
+    hotelId: nextId,
+    name: '',
+    address: '',
+    taxRate: 12,
+    checkInTime: '14:00',
+    checkOutTime: '11:00',
+    slug: '',
+    destination: '',
+    propertyType: 'Hotel',
+    description: '',
+    cover: '',
+    startingPrice: '',
+    gallery: [],
+    galleryCategories: [],
+    videos: [],
+    amenitiesText: '',
+    policies: '',
+    published: false,
+    featured: false,
+    allowPayAtProperty: true,
+    slugTouched: false
+  };
+}
+
+export function hotelToForm(hotel) {
+  const site = hotel.site || {};
+  return {
+    hotelId: hotel.hotelId,
+    name: hotel.name || '',
+    address: hotel.address || '',
+    taxRate: hotel.taxRate ?? 12,
+    checkInTime: hotel.checkInTime || '14:00',
+    checkOutTime: hotel.checkOutTime || '11:00',
+    slug: site.slug || hotel.slug || '',
+    destination: site.destination || hotel.city || '',
+    propertyType: site.propertyType || 'Hotel',
+    description: site.description || '',
+    cover: site.cover || '',
+    startingPrice: site.startingPrice ?? '',
+    gallery: Array.isArray(site.gallery) ? site.gallery : (hotel.gallery || []),
+    galleryCategories: site.galleryCategories || [],
+    videos: site.videos || [],
+    amenitiesText: (site.amenities || []).join(', '),
+    policies: site.policies || '',
+    published: Boolean(site.published),
+    featured: Boolean(site.featured),
+    allowPayAtProperty: site.allowPayAtProperty !== false,
+    slugTouched: true
+  };
+}
+
+function payloadFrom(form) {
+  return {
+    hotelId: Number(form.hotelId),
+    name: form.name,
+    address: form.address,
+    taxRate: Number(form.taxRate),
+    checkInTime: form.checkInTime,
+    checkOutTime: form.checkOutTime,
+    slug: form.slug,
+    destination: form.destination,
+    propertyType: form.propertyType,
+    description: form.description,
+    cover: form.cover,
+    startingPrice: form.startingPrice === '' ? null : Number(form.startingPrice),
+    gallery: form.gallery,
+    galleryCategories: form.galleryCategories,
+    videos: form.videos,
+    amenities: form.amenitiesText.split(',').map((item) => item.trim()).filter(Boolean),
+    policies: form.policies,
+    published: form.published,
+    featured: form.featured,
+    allowPayAtProperty: form.allowPayAtProperty
+  };
+}
+
+function blankRoom() {
+  return { optionValueId: Date.now(), name: '', price: '', weekendRate: '', quantity: 1, maxOcc: 2, images: [], isNew: true };
+}
+
+function roomToForm(room) {
+  return {
+    optionValueId: room.optionValueId,
+    name: room.name || room.type || '',
+    price: room.weekdayRate ?? room.basePrice ?? room.price ?? '',
+    weekendRate: room.weekendRate ?? room.basePrice ?? room.price ?? '',
+    quantity: room.quantity ?? 1,
+    maxOcc: room.maxOcc || 2,
+    images: room.images || [],
+    isNew: false
+  };
+}
+
+export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
+  const cache = useQueryClient();
+  const [form, setForm] = useState(() => hotel ? hotelToForm(hotel) : blankHotel(hotels));
+  const [room, setRoom] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(!creating);
+  const set = (key, value) => setForm((current) => {
+    const next = { ...current, [key]: value };
+    if (key === 'name' && !current.slugTouched) next.slug = slugify(value);
+    if (key === 'slug') next.slugTouched = true;
+    return next;
+  });
+
+  const saveHotel = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api.saveWebsiteHotel(form.hotelId, payloadFrom(form));
+      await cache.invalidateQueries({ queryKey: ['hotels'] });
+      await cache.invalidateQueries({ queryKey: ['rooms'] });
+      setSaved(true);
+      showToast.success('Hotel saved.');
+    } catch (error) {
+      showToast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveRoom = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      await api.saveWebsiteRoom(form.hotelId, room.optionValueId, {
+        name: room.name,
+        price: Number(room.price),
+        weekendRate: Number(room.weekendRate || room.price),
+        quantity: Number(room.quantity),
+        maxOcc: Number(room.maxOcc),
+        images: room.images
+      });
+      await cache.invalidateQueries({ queryKey: ['hotels'] });
+      await cache.invalidateQueries({ queryKey: ['rooms'] });
+      setRoom(null);
+      showToast.success('Room saved. It is open for booking unless you mark it Sold Out.');
+    } catch (error) {
+      showToast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rooms = (hotels.find((item) => Number(item.hotelId) === Number(form.hotelId))?.roomTypes || hotel?.roomTypes || []);
+
+  return (
+    <div className="space-y-6 pb-12">
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-900">
+        <ArrowLeft className="h-4 w-4" /> All hotels
+      </button>
+
+      <form onSubmit={saveHotel} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 md:p-7">
+        <div>
+          <h2 className="text-xl font-extrabold text-slate-900">{saved && hotel ? form.name || 'Hotel' : 'Add hotel'}</h2>
+          <p className="mt-1 text-sm text-slate-500">These details are what guests see on the website: the story, the photos, and how the stay is booked.</p>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Hotel name"><input required className={fieldClass} value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
+          <Field label="Destination"><input required={form.allowPayAtProperty} className={fieldClass} value={form.destination} onChange={(e) => set('destination', e.target.value)} placeholder="Mussoorie" /></Field>
+          <Field label="Website address"><input required className={fieldClass} value={form.slug} onChange={(e) => set('slug', slugify(e.target.value))} /></Field>
+          <Field label="Property type"><input required className={fieldClass} value={form.propertyType} onChange={(e) => set('propertyType', e.target.value)} /></Field>
+          <Field label="Address"><input className={fieldClass} value={form.address} onChange={(e) => set('address', e.target.value)} /></Field>
+          <Field label="Tax %"><input required type="number" min="0" max="100" className={fieldClass} value={form.taxRate} onChange={(e) => set('taxRate', e.target.value)} /></Field>
+          <Field label="Check-in"><input required type="time" className={fieldClass} value={form.checkInTime} onChange={(e) => set('checkInTime', e.target.value)} /></Field>
+          <Field label="Check-out"><input required type="time" className={fieldClass} value={form.checkOutTime} onChange={(e) => set('checkOutTime', e.target.value)} /></Field>
+        </div>
+        <Field label="About this hotel"><textarea required={form.published && form.allowPayAtProperty} rows={5} className={fieldClass} value={form.description} onChange={(e) => set('description', e.target.value)} /></Field>
+        <Field label="Policies"><textarea required={form.published && form.allowPayAtProperty} rows={4} className={fieldClass} value={form.policies} onChange={(e) => set('policies', e.target.value)} placeholder="Cancellation, payment, and house rules" /></Field>
+        <PhotoField label="Cover photo" value={form.cover} onChange={(value) => set('cover', value)} />
+        <Field label="More photos">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            {form.gallery.map((src, index) => (
+              <button type="button" key={`${src}-${index}`} className="group relative h-20 overflow-hidden rounded-lg" onClick={() => set('gallery', form.gallery.filter((_, i) => i !== index))} title="Remove photo">
+                <img src={src} alt="" className="h-full w-full object-cover" />
+              </button>
+            ))}
+          </div>
+          <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+            <Plus className="h-4 w-4" /> Add photo
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => readImage(e.target.files?.[0], (url) => set('gallery', [...form.gallery, url]), (message) => showToast.error(message))} />
+          </label>
+        </Field>
+        <Field label="Amenities, separated by commas"><input className={fieldClass} value={form.amenitiesText} onChange={(e) => set('amenitiesText', e.target.value)} placeholder="Wi-Fi, Breakfast, Parking" /></Field>
+        <div className="flex flex-wrap gap-5 text-sm text-slate-700">
+          <label className="flex items-center gap-2"><input type="checkbox" checked={form.published} onChange={(e) => set('published', e.target.checked)} /> Show on the website</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={form.allowPayAtProperty} onChange={(e) => set('allowPayAtProperty', e.target.checked)} /> Guests can book online</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => set('featured', e.target.checked)} /> Featured</label>
+        </div>
+        <Button type="submit" disabled={busy} icon={Save}>{busy ? 'Saving…' : 'Save hotel'}</Button>
+      </form>
+
+      {saved && (
+        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 md:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-extrabold text-slate-900">Rooms</h3>
+              <p className="mt-1 text-sm text-slate-500">Add each room here, with its photos and how many units are open. Sold Out in Rooms & Inventory is what takes a room off the website.</p>
+            </div>
+            <Button variant="outline" icon={Plus} onClick={() => setRoom(blankRoom())}>Add room</Button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {rooms.map((item) => {
+              const open = item.available != null ? Number(item.available) : Number(item.quantity) || 0;
+              const rate = Number(item.weekdayRate ?? item.basePrice ?? item.price) || 0;
+              const closed = Boolean(item.soldOut) || open <= 0;
+              return (
+              <button type="button" key={item.optionValueId || item.name} onClick={() => setRoom(roomToForm(item))} className="flex gap-3 rounded-xl border border-slate-200 p-3 text-left hover:border-slate-300">
+                {item.images?.[0] ? <img src={item.images[0]} alt="" className="h-16 w-20 rounded-lg object-cover" /> : <span className="flex h-16 w-20 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><BedDouble className="h-5 w-5" /></span>}
+                <span>
+                  <strong className="block text-slate-900">{item.name || item.type}</strong>
+                  <span className="mt-1 block text-sm text-slate-500">{item.quantity || 0} units · sleeps {item.maxOcc || 2} · ₹{rate.toLocaleString('en-IN')}</span>
+                  <span className={`mt-1 block text-xs font-semibold ${closed ? 'text-rose-700' : 'text-emerald-700'}`}>{closed ? 'Not available' : `${open} open`}</span>
+                </span>
+              </button>
+              );
+            })}
+            {rooms.length === 0 && <p className="text-sm text-slate-500">No rooms yet. Add the first room for this hotel.</p>}
+          </div>
+          {room && (
+            <form onSubmit={saveRoom} className="space-y-4 rounded-xl bg-slate-50 p-4">
+              <h4 className="font-bold text-slate-900">{room.isNew ? 'New room' : room.name}</h4>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <Field label="Room name"><input required className={fieldClass} value={room.name} onChange={(e) => setRoom({ ...room, name: e.target.value })} /></Field>
+                <Field label="Weekday rate (₹)"><input required type="number" min="1" className={fieldClass} value={room.price} onChange={(e) => setRoom({ ...room, price: e.target.value })} /></Field>
+                <Field label="Weekend rate (₹)"><input required type="number" min="1" className={fieldClass} value={room.weekendRate} onChange={(e) => setRoom({ ...room, weekendRate: e.target.value })} /></Field>
+                <Field label="Units available"><input required type="number" min="0" max="300" className={fieldClass} value={room.quantity} onChange={(e) => setRoom({ ...room, quantity: e.target.value })} /></Field>
+                <Field label="Guests per room"><input required type="number" min="1" max="20" className={fieldClass} value={room.maxOcc} onChange={(e) => setRoom({ ...room, maxOcc: e.target.value })} /></Field>
+              </div>
+              <Field label="Room photo">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                  <ImageIcon className="h-4 w-4" /> Upload room photo
+                  <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => readImage(e.target.files?.[0], (url) => setRoom({ ...room, images: [url, ...room.images.filter((item) => item !== url)] }), (message) => showToast.error(message))} />
+                </label>
+                {room.images[0] && <img src={room.images[0]} alt="" className="mt-2 h-32 rounded-xl object-cover" />}
+              </Field>
+              <div className="flex gap-2">
+                <Button type="submit" disabled={busy} icon={Save}>{busy ? 'Saving…' : 'Save room'}</Button>
+                <Button type="button" variant="outline" onClick={() => setRoom(null)}>Cancel</Button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

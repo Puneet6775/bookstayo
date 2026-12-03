@@ -40,6 +40,13 @@ test('a live payment hold blocks the room and an expired hold does not',()=>{
  assert.equal(shapeInventory([hotel],[room],[],[live],{checkin:'2099-01-01',checkout:'2099-01-02'})[0].available,2);
  assert.equal(shapeInventory([hotel],[room],[],[expired],{checkin:'2099-01-01',checkout:'2099-01-02'})[0].available,3);
 });
+test('a scraped one-guest cap does not limit a room that still has stock',()=>{
+ const scraped={...room,maxOcc:1,quantity:5,sourceData:{quickFacts:{'data-max-guests':'1'}}};
+ const [row]=shapeInventory([hotel],[scraped],[],[],{checkin:'2099-01-01',checkout:'2099-01-02'});
+ assert.equal(row.available,5);assert.equal(row.maxOcc,null);
+ const [kept]=shapeInventory([hotel],[{...room,maxOcc:2}],[],[],{checkin:'2099-01-01',checkout:'2099-01-02'});
+ assert.equal(kept.maxOcc,2);
+});
 test('a review flag does not hide rooms that are free on the selected dates',()=>{
  const [row]=shapeInventory([hotel],[{...room,sourceData:{importReviewPending:true}}],[],[],{checkin:'2099-01-01',checkout:'2099-01-02'});assert.equal(row.available,3);assert.equal(row.importReviewPending,true);assert.equal(row.booked,0,'Pending review must not inflate occupancy');
 });
