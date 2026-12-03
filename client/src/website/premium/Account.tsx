@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Compass, ShieldCheck, Ticket, UserRound, X } from 'lucide-react';
+import { Compass, Eye, EyeOff, Lock, Mail, Phone, ShieldCheck, Ticket, UserRound, X } from 'lucide-react';
 import { dateLabel, money } from '../api';
 import { accountAPI, accountModal, closeAccount, guestSession, openAccount, setGuestToken, subscribeAccount, subscribeGuest } from '../accountSession';
 import { Photo } from './Photo';
@@ -19,11 +19,11 @@ function readVerify(): VerifyNote | null {
   try { return JSON.parse(sessionStorage.getItem(VERIFY_KEY) || 'null'); } catch { return null; }
 }
 
-function Panel({ icon, eyebrow, title, text, children }: { icon: typeof UserRound; eyebrow: string; title: string; text: string; children: ReactNode }) {
+function Panel({ icon, eyebrow, title, text, children, compact = false }: { icon: typeof UserRound; eyebrow: string; title: string; text: string; children: ReactNode; compact?: boolean }) {
   const Icon = icon;
   return (
     <>
-      <span className="account-symbol"><Icon size={26} /></span>
+      {!compact && <span className="account-symbol"><Icon size={26} /></span>}
       <p className="eyebrow">{eyebrow}</p>
       <Dialog.Title>{title}</Dialog.Title>
       <Dialog.Description>{text}</Dialog.Description>
@@ -35,20 +35,54 @@ function Panel({ icon, eyebrow, title, text, children }: { icon: typeof UserRoun
 function SignIn() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [phoneCode, setPhoneCode] = useState(false);
+  const [channel, setChannel] = useState<'phone' | 'email'>('phone');
+  const [method, setMethod] = useState<'otp' | 'password'>('otp');
+  const [identifier, setIdentifier] = useState('');
   const [needsName, setNeedsName] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const otpLabel = channel === 'phone' ? 'Login with phone OTP' : 'Login with email OTP';
+  const intro = needsName
+    ? `This ${channel === 'phone' ? 'number' : 'email'} is new. Add your name and we will send a code to open the account.`
+    : method === 'otp'
+      ? channel === 'phone'
+        ? 'We will text a 6-digit code. A new number can register from here.'
+        : 'We will email a 6-digit code. A new email can register from here.'
+      : channel === 'phone'
+        ? 'Use the phone number from your registration, and your password.'
+        : 'Use the email from your registration, and your password.';
+
+  function chooseChannel(next: 'phone' | 'email') {
+    setChannel(next);
+    setMethod(next === 'phone' ? 'otp' : 'password');
+    setIdentifier('');
+    setNeedsName(false);
+    setError('');
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError('');
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     try {
-      const result = await accountAPI('/login', fields);
-      setGuestToken(result.token);
-      openAccount('bookings');
+      if (method === 'password') {
+        const result = await accountAPI('/login', { userId: identifier, password: fields.password });
+        setGuestToken(result.token);
+        openAccount('bookings');
+        return;
+      }
+      const result = await accountAPI('/otp', channel === 'phone'
+        ? { phone: identifier, name: fields.name || '' }
+        : { email: identifier, name: fields.name || '', channel: 'email' });
+      if (result.needsName) {
+        setNeedsName(true);
+        return;
+      }
+      saveVerify({ userId: result.userId, channel, delivered: result.delivered, devCode: result.devCode, testMode: result.testMode });
+      openAccount('verify');
     } catch (reason: any) {
       if (reason.code === 'unverified' && reason.userId) {
-        saveVerify({ userId: reason.userId, channel: String(reason.userId).includes('@') ? 'email' : 'phone', delivered: false });
+        saveVerify({ userId: reason.userId, channel, delivered: false });
         openAccount('verify');
         return;
       }
@@ -57,51 +91,56 @@ function SignIn() {
       setBusy(false);
     }
   }
-  async function sendPhoneCode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    const fields = Object.fromEntries(new FormData(event.currentTarget));
-    try {
-      const result = await accountAPI('/otp', { phone: fields.phone, name: fields.name || '' });
-      if (result.needsName) {
-        setNeedsName(true);
-        return;
-      }
-      saveVerify({ userId: result.userId, channel: 'phone', delivered: result.delivered, devCode: result.devCode, testMode: result.testMode });
-      openAccount('verify');
-    } catch (reason: any) {
-      setError(reason.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  if (phoneCode) {
-    return (
-      <Panel icon={UserRound} eyebrow="YOUR ACCOUNT" title="Sign in with a phone code" text={needsName ? 'This number is new. Add your name and we will text a code to open the account.' : 'Enter your phone number. We will text a 6-digit code. A new number can register from here.'}>
-        <form className="premium-commerce-form account-form" onSubmit={sendPhoneCode}>
-          <label>Phone<input name="phone" type="tel" required autoComplete="tel" placeholder="98XXX XXXXX" /></label>
-          {needsName && <label>Full name<input name="name" required autoComplete="name" minLength={2} maxLength={150} /></label>}
-          {error && <p role="alert">{error}</p>}
-          <button className="button" disabled={busy}>{busy ? 'Sending…' : needsName ? 'Create account and send code' : 'Send code'}</button>
-        </form>
-        <div className="account-ctas">
-          <button className="text-link" type="button" onClick={() => { setPhoneCode(false); setNeedsName(false); setError(''); }}>Use a password instead</button>
-        </div>
-      </Panel>
-    );
-  }
+
   return (
-    <Panel icon={UserRound} eyebrow="YOUR ACCOUNT" title="Sign in" text="Use the email or phone number from your registration, and your password. Your bookings are waiting inside.">
+    <Panel icon={UserRound} eyebrow="YOUR ACCOUNT" title="Sign in" text={intro} compact>
+      <div className="signin-tabs" role="tablist" aria-label="Sign in with">
+        <button type="button" role="tab" aria-selected={channel === 'phone'} onClick={() => chooseChannel('phone')}><Phone size={16} /> Phone number</button>
+        <button type="button" role="tab" aria-selected={channel === 'email'} onClick={() => chooseChannel('email')}><Mail size={16} /> Email</button>
+      </div>
       <form className="premium-commerce-form account-form" onSubmit={submit}>
-        <label>Email or phone<input name="userId" required autoComplete="username" placeholder="you@email.com or 98XXX XXXXX" /></label>
-        <label>Password<input name="password" type="password" required autoComplete="current-password" minLength={8} /></label>
-        {error && <p role="alert">{error}</p>}
-        <button className="button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <div className="signin-methods" role="radiogroup" aria-label="How to sign in">
+          {(channel === 'phone'
+            ? [{ id: 'otp' as const, label: otpLabel, Icon: ShieldCheck }, { id: 'password' as const, label: 'Login with password', Icon: Lock }]
+            : [{ id: 'password' as const, label: 'Login with password', Icon: Lock }, { id: 'otp' as const, label: otpLabel, Icon: ShieldCheck }]
+          ).map(choice => (
+            <button key={choice.id} type="button" role="radio" aria-checked={method === choice.id} className={method === choice.id ? 'selected' : ''} onClick={() => { setMethod(choice.id); setNeedsName(false); setError(''); }}>
+              <span className="signin-dot" />
+              <choice.Icon size={16} />
+              {choice.label}
+            </button>
+          ))}
+        </div>
+        <label>
+          {channel === 'phone' ? 'Phone number' : 'Email'}
+          <input
+            name={channel}
+            type={channel === 'phone' ? 'tel' : 'email'}
+            required
+            autoComplete={channel === 'phone' ? 'tel' : 'email'}
+            placeholder={channel === 'phone' ? '98XXX XXXXX' : 'you@email.com'}
+            value={identifier}
+            onChange={event => { setIdentifier(event.target.value); setNeedsName(false); }}
+          />
+        </label>
+        {method === 'otp' && needsName && <label>Full name<input name="name" required autoComplete="name" minLength={2} maxLength={150} /></label>}
+        {method === 'password' && (
+          <label>
+            Password
+            <span className="signin-password">
+              <input name="password" type={showPassword ? 'text' : 'password'} required autoComplete="current-password" minLength={8} />
+              <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(value => !value)}>
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </span>
+          </label>
+        )}
+        {error && <p className="signin-alert" role="alert">{error}</p>}
+        <button className="button signin-continue" disabled={busy}>{busy ? 'Please wait…' : 'Continue'}</button>
       </form>
+      <p className="signin-switch">New customer? <button className="text-link" type="button" onClick={() => openAccount('register')}>Create an account</button></p>
       <div className="account-ctas">
-        <button className="text-link" type="button" onClick={() => { setPhoneCode(true); setError(''); }}>Sign in with a phone code</button>
-        <button className="text-link" type="button" onClick={() => openAccount('register')}>Create an account</button>
+        <a className="text-link" href="/crm">Staff member? CRM login</a>
         <Link className="text-link" to="/booking" onClick={() => closeAccount()}><Ticket size={17} /> Find a booking with a reference</Link>
       </div>
     </Panel>

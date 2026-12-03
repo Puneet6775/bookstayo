@@ -135,7 +135,6 @@ export async function resendCode(body) {
   const account = await WebsiteAccount.findOne(id.email ? { email: id.email } : { phone: id.phone });
   if (!account) throw fail('Create an account first.');
   const channel = body.channel === 'phone' || body.channel === 'email' ? body.channel : account.verifyChannel;
-  if (account.verified && channel !== 'phone') throw fail('This account is already verified. Sign in.');
   if (channel === 'email' && !account.email) throw fail('This account has no email. Verify with your phone.');
   if (channel === 'phone' && !account.phone) throw fail('This account has no phone number. Verify with your email.');
   const { code, verifyCodeHash, verifyExpires } = freshCode();
@@ -147,6 +146,33 @@ export async function resendCode(body) {
   return { userId: channel === 'email' ? account.email : account.phone, ...delivery };
 }
 
+async function issueLoginCode(account, channel) {
+  const { code, verifyCodeHash, verifyExpires } = freshCode();
+  account.verifyChannel = channel;
+  account.verifyCodeHash = verifyCodeHash;
+  account.verifyExpires = verifyExpires;
+  await account.save();
+  const delivery = await deliverCode({ channel, email: account.email, phone: account.phone, name: account.name, code });
+  const userId = channel === 'email' ? account.email : account.phone;
+  return { userId, needsName: false, created: false, ...delivery };
+}
+
+async function createOtpAccount({ name, email, phone, channel }) {
+  const issued = freshCode();
+  const account = await WebsiteAccount.create({
+    name,
+    ...(email ? { email } : {}),
+    ...(phone ? { phone } : {}),
+    passwordHash: await bcrypt.hash(randomBytes(24).toString('hex'), 10),
+    verified: false,
+    verifyChannel: channel,
+    verifyCodeHash: issued.verifyCodeHash,
+    verifyExpires: issued.verifyExpires
+  });
+  const delivery = await deliverCode({ channel, email, phone, name, code: issued.code });
+  return { userId: channel === 'email' ? email : phone, needsName: false, created: true, ...delivery };
+}
+
 export async function requestPhoneOtp(body) {
   const phone = phoneDigits(body.phone);
   if (phone.length < 10 || phone.length > 15) throw fail('Enter a valid phone number.');
@@ -154,32 +180,38 @@ export async function requestPhoneOtp(body) {
   if (!account) {
     const name = String(body.name || '').trim();
     if (name.length < 2 || name.length > 150) return { needsName: true, phone };
-    const issued = freshCode();
     try {
-      account = await WebsiteAccount.create({
-        name,
-        phone,
-        passwordHash: await bcrypt.hash(randomBytes(24).toString('hex'), 10),
-        verified: false,
-        verifyChannel: 'phone',
-        verifyCodeHash: issued.verifyCodeHash,
-        verifyExpires: issued.verifyExpires
-      });
-      const delivery = await deliverCode({ channel: 'phone', phone, name, code: issued.code });
-      return { userId: phone, needsName: false, created: true, ...delivery };
+      return await createOtpAccount({ name, email: '', phone, channel: 'phone' });
     } catch (error) {
       if (error?.code !== 11000) throw error;
       account = await WebsiteAccount.findOne({ phone });
       if (!account) throw error;
     }
   }
-  const { code, verifyCodeHash, verifyExpires } = freshCode();
-  account.verifyChannel = 'phone';
-  account.verifyCodeHash = verifyCodeHash;
-  account.verifyExpires = verifyExpires;
-  await account.save();
-  const delivery = await deliverCode({ channel: 'phone', phone, name: account.name, code });
-  return { userId: phone, needsName: false, created: false, ...delivery };
+  return issueLoginCode(account, 'phone');
+}
+
+export async function requestEmailOtp(body) {
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!EMAIL.test(email) || email.length > 254) throw fail('Enter a valid email address.');
+  let account = await WebsiteAccount.findOne({ email });
+  if (!account) {
+    const name = String(body.name || '').trim();
+    if (name.length < 2 || name.length > 150) return { needsName: true, email };
+    try {
+      return await createOtpAccount({ name, email, phone: '', channel: 'email' });
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      account = await WebsiteAccount.findOne({ email });
+      if (!account) throw error;
+    }
+  }
+  return issueLoginCode(account, 'email');
+}
+
+export async function requestLoginOtp(body) {
+  if (body.channel === 'email' || (body.email && !body.phone)) return requestEmailOtp(body);
+  return requestPhoneOtp(body);
 }
 
 export async function verifyAccount(body) {

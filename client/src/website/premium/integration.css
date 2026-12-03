@@ -104,6 +104,25 @@ body.premium-mode .contact-float-whatsapp:hover{background:#1ebe5b}
 body.premium-mode .contact-float > a svg{width:26px;height:26px}
 body.premium-mode .account-form{margin-top:8px}
 body.premium-mode .account-form .button{justify-self:start}
+body.premium-mode .signin-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#e7efe4;border-radius:14px;padding:4px;margin:4px 0 2px}
+body.premium-mode .signin-tabs button{border:0;background:transparent;border-radius:11px;min-height:44px;font:inherit;font-size:.92rem;font-weight:650;color:#3d5c4c;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+body.premium-mode .signin-tabs button[aria-selected=true]{background:#fff;color:#1f3d2b;box-shadow:0 1px 3px #10251e18}
+body.premium-mode .signin-methods{display:grid;gap:8px}
+body.premium-mode .signin-methods button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid #e4eadc;border-radius:12px;padding:12px 14px;background:#fff;color:#244a3c;font:inherit;font-weight:650;cursor:pointer}
+body.premium-mode .signin-methods button.selected{background:#eef6ea;border-color:#7eae8c;color:#1f3d2b}
+body.premium-mode .signin-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid #8aa392;display:grid;place-items:center;flex:none}
+body.premium-mode .signin-methods button.selected .signin-dot{border-color:#1f3d2b}
+body.premium-mode .signin-methods button.selected .signin-dot::after{content:"";width:8px;height:8px;border-radius:50%;background:#1f3d2b}
+body.premium-mode .signin-password{position:relative;display:block}
+body.premium-mode .signin-password input{padding-right:44px}
+body.premium-mode .signin-password button{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:#4d6b5c;cursor:pointer;display:grid;place-items:center}
+body.premium-mode .account-form .signin-continue{width:100%;justify-content:center;border-radius:12px}
+body.premium-mode .signin-alert{color:#9b2c2c;margin:0}
+body.premium-mode .account-content:has(.signin-tabs) h2{font-size:2rem}
+body.premium-mode .account-content:has(.signin-tabs) .account-form{gap:12px;margin:8px 0}
+body.premium-mode .account-content:has(.signin-tabs) .account-ctas{margin:6px 0 0}
+body.premium-mode .signin-switch{margin:14px 0 0;color:#5d6e62}
+body.premium-mode .signin-switch .text-link{font-weight:750;color:#1f3d2b;text-decoration:none}
 body.premium-mode .account-verify{border:0;margin:0;padding:0;display:flex;gap:18px;align-items:center}
 body.premium-mode .account-verify legend{margin-right:8px;font-size:.9rem}
 body.premium-mode .account-verify label{display:flex;gap:8px;align-items:center}

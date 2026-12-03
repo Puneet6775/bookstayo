@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { bookingsForGuest, guestFromToken, loginAccount, registerAccount, requestPhoneOtp, resendCode, verifyAccount } from '../services/guestAccount.js';
+import { bookingsForGuest, guestFromToken, loginAccount, registerAccount, requestLoginOtp, resendCode, verifyAccount } from '../services/guestAccount.js';
 
 const router = Router();
 
@@ -16,7 +16,7 @@ router.post('/verify', async (req, res, next) => {
 });
 
 router.post('/otp', async (req, res, next) => {
-  try { res.json(await requestPhoneOtp(req.body)); } catch (error) { next(error); }
+  try { res.json(await requestLoginOtp(req.body)); } catch (error) { next(error); }
 });
 
 router.post('/login', async (req, res, next) => {
