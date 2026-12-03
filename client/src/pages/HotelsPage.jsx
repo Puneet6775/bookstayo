@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Search, MapPin, BedDouble, IndianRupee, ChevronLeft, ChevronRight, Image as ImageIcon, CalendarPlus, Plus } from 'lucide-react';
+import { Search, MapPin, BedDouble, IndianRupee, ChevronLeft, ChevronRight, Image as ImageIcon, CalendarPlus, Plus, Layers } from 'lucide-react';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { HotelWorkspace } from './HotelWorkspace';
 
-function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
+function HotelCard({ hotel, onOpenHotel, onOpenInventory, onBookHotel }) {
   const gallery = Array.isArray(hotel.gallery) && hotel.gallery.length > 0
     ? hotel.gallery
     : (hotel.image ? [hotel.image] : []);
@@ -188,12 +188,12 @@ function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
           )}
         </div>
 
-        <div className="pt-2 mt-auto grid grid-cols-2 gap-2">
+        <div className="pt-2 mt-auto flex flex-wrap gap-2">
           <Button
             variant="primary"
             size="sm"
             icon={CalendarPlus}
-            className="w-full font-bold shadow-xs text-xs"
+            className="min-w-[7rem] flex-1 font-bold shadow-xs text-xs"
             onClick={(e) => {
               e.stopPropagation();
               onBookHotel && onBookHotel(hotel);
@@ -205,7 +205,7 @@ function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
             variant="outline"
             size="sm"
             icon={BedDouble}
-            className="w-full text-xs font-semibold text-slate-700 hover:text-slate-900"
+            className="min-w-[7rem] flex-1 text-xs font-semibold text-slate-700 hover:text-slate-900"
             onClick={(e) => {
               e.stopPropagation();
               onOpenHotel && onOpenHotel(hotel);
@@ -213,13 +213,25 @@ function HotelCard({ hotel, onOpenHotel, onBookHotel }) {
           >
             View hotel
           </Button>
+          <Button
+            variant="lime-subtle"
+            size="sm"
+            icon={Layers}
+            className="min-w-[7rem] flex-1 text-xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenInventory && onOpenInventory(hotel);
+            }}
+          >
+            Inventory
+          </Button>
         </div>
       </div>
     </div>
   );
 }
 
-export function HotelsPage({ hotels = [], onBookHotel }) {
+export function HotelsPage({ hotels = [], onBookHotel, onOpenInventory }) {
   const [search, setSearch] = useState('');
   const [workspace, setWorkspace] = useState(null);
 
@@ -284,6 +296,7 @@ export function HotelsPage({ hotels = [], onBookHotel }) {
               key={hotel.hotelId || hotel.id}
               hotel={hotel}
               onOpenHotel={(hotel) => setWorkspace(hotel.hotelId)}
+              onOpenInventory={onOpenInventory}
               onBookHotel={onBookHotel}
             />
           ))}

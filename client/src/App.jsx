@@ -1373,11 +1373,8 @@ export default function App() {
           {currentModule === 'hotels' && (
             <HotelsPage
               hotels={currentHotels}
-              onOpenHotel={(hotel) => {
-                const hId = String(hotel?.hotelId || hotel?.id || 'ALL');
-                setSelectedHotelId(hId);
+              onOpenInventory={(hotel) => {
                 setSelectedHotelName(hotel?.name || 'ALL');
-                authStorage.setSelectedHotelId(hId);
                 setCurrentModule('rooms');
               }}
               onBookHotel={(hotel) => {
