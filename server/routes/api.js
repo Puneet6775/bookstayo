@@ -40,6 +40,7 @@ import {
   verifySmtpConnection,
   sendGenericEmail
 } from '../services/emailService.js';
+import { canTextCancellation, textGuest } from '../services/msg91.js';
 import {
   publicAdmin,
   requireAuth,
@@ -657,6 +658,21 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
     });
 
     await logAudit(req.admin.name, 'BOOKING CREATED', `${newBooking.id} for ${newBooking.guest} (${assignedHotelName})`, assignedHotelId, assignedHotelName);
+    textGuest({
+      kind: 'booking',
+      phone: phone || '',
+      name: newBooking.guest,
+      hotelName: assignedHotelName,
+      hotelId: assignedHotelId,
+      tenantId: newBooking.tenantId,
+      bookingId: newBooking.id,
+      invoiceId,
+      reference: newBooking.id,
+      checkIn: newBooking.checkIn,
+      checkOut: newBooking.checkOut,
+      room: newBooking.roomType,
+      amount: newInvoice.total
+    });
 
     res.status(201).json({
       ...newBooking.toObject(),
@@ -719,6 +735,22 @@ router.put('/bookings/:id', requireAuth, requirePermission('bookings.edit'), asy
     }
 
     await logAudit(req.admin.name, req.body.status || 'BOOKING UPDATED', `${booking.id} (${booking.guest})`, booking.hotelId, booking.hotelName);
+    if (previousStatus !== 'CANCELLED' && booking.status === 'CANCELLED' && canTextCancellation(booking)) {
+      textGuest({
+        kind: 'cancellation',
+        phone: booking.phone,
+        name: booking.guest,
+        hotelName: booking.hotelName,
+        hotelId: booking.hotelId,
+        tenantId: booking.tenantId,
+        bookingId: booking.id,
+        reference: booking.id,
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        room: booking.roomType,
+        amount: booking.amount
+      });
+    }
     res.json(booking);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -775,6 +807,22 @@ router.delete('/bookings/:id', requireAuth, requirePermission('bookings.cancel')
     );
 
     await logAudit(req.admin.name, 'BOOKING CANCELLED', `${booking.id} for ${booking.guest}`, booking.hotelId, booking.hotelName);
+    if (canTextCancellation(booking)) {
+      textGuest({
+        kind: 'cancellation',
+        phone: booking.phone,
+        name: booking.guest,
+        hotelName: booking.hotelName,
+        hotelId: booking.hotelId,
+        tenantId: booking.tenantId,
+        bookingId: booking.id,
+        reference: booking.id,
+        checkIn: booking.checkIn,
+        checkOut: booking.checkOut,
+        room: booking.roomType,
+        amount: booking.amount
+      });
+    }
     res.json({ success: true, booking });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1052,6 +1100,77 @@ router.post('/invoices/pay', requireAuth, requirePermission('invoices.pay'), asy
 
     await logAudit(req.admin.name, 'PAYMENT LOGGED', `₹${numAmount} for ${invoiceId} via ${paymentMethod || 'Cash'}`, targetHotelId, targetHotelName);
     res.json(inv || { success: true, id: invoiceId, paidAmount: numAmount, status: 'Paid' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/invoices/refund', requireAuth, requirePermission('invoices.pay'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const { invoiceId } = req.body;
+    const numAmount = Math.round((Number(req.body.amount) || 0) * 100) / 100;
+    if (!(numAmount > 0)) return res.status(400).json({ error: 'Enter the refund amount.' });
+    const inv = await Invoice.findOne({ id: invoiceId });
+    if (!inv) return res.status(404).json({ error: 'Invoice not found.' });
+    if (!isSuper) {
+      const myHotelId = Number(req.admin.hotelId);
+      const myTenantId = req.admin.tenantId || `HTL-${String(myHotelId).padStart(3, '0')}`;
+      const match = (inv.hotelId != null && Number(inv.hotelId) === myHotelId) || (inv.tenantId && inv.tenantId === myTenantId);
+      if (!match) return res.status(403).json({ error: 'Access denied: Invoice belongs to another hotel property' });
+    }
+    const paid = Number(inv.paidAmount || 0);
+    if (numAmount > paid + 0.001) return res.status(400).json({ error: 'Refund cannot be more than the amount already paid.' });
+    inv.paidAmount = Math.max(0, Math.round((paid - numAmount) * 100) / 100);
+    inv.balance = Math.max(0, Math.round((Number(inv.total || 0) - inv.paidAmount) * 100) / 100);
+    inv.status = inv.paidAmount <= 0 ? 'Unpaid' : inv.balance === 0 ? 'Paid' : 'Partial';
+    await inv.save();
+
+    const booking = await Booking.findOne({ id: inv.bookingId });
+    if (booking) {
+      booking.paidAmount = Math.max(0, Math.round((Number(booking.paidAmount || 0) - numAmount) * 100) / 100);
+      booking.balance = Math.max(0, Math.round((Number(booking.amount || 0) - booking.paidAmount) * 100) / 100);
+      booking.paymentStatus = booking.paidAmount <= 0 ? 'PENDING' : booking.balance === 0 ? 'PAID' : 'PARTIAL';
+      await booking.save();
+    }
+
+    await Payment.create({
+      id: `PAY-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+      hotelId: inv.hotelId,
+      hotelName: inv.hotelName || '',
+      tenantId: inv.tenantId || '',
+      bookingId: inv.bookingId || '',
+      invoiceId: inv.id,
+      guestName: inv.guestName || booking?.guest || 'Valued Guest',
+      guestEmail: inv.guestEmail || booking?.email || '',
+      guestPhone: inv.guestPhone || booking?.phone || '',
+      amount: numAmount,
+      amountInPaise: Math.round(numAmount * 100),
+      currency: 'INR',
+      status: 'refunded',
+      method: req.body.paymentMethod || 'Refund',
+      receipt: `refund_${Date.now()}`,
+      notes: { reason: String(req.body.reason || '').slice(0, 300) },
+      verifiedAt: new Date()
+    });
+
+    textGuest({
+      kind: 'refund',
+      phone: inv.guestPhone || booking?.phone,
+      name: inv.guestName || booking?.guest,
+      hotelName: inv.hotelName || booking?.hotelName,
+      hotelId: inv.hotelId,
+      tenantId: inv.tenantId,
+      bookingId: inv.bookingId || booking?.id,
+      invoiceId: inv.id,
+      reference: inv.bookingId || inv.id,
+      checkIn: booking?.checkIn || inv.checkIn,
+      checkOut: booking?.checkOut || inv.checkOut,
+      room: booking?.roomType || inv.roomType,
+      amount: numAmount
+    });
+    await logAudit(req.admin.name, 'REFUND RECORDED', `₹${numAmount} for ${inv.id}`, inv.hotelId, inv.hotelName);
+    res.json(inv);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1644,6 +1763,20 @@ router.post('/quotations/:id/send-email', requireAuth, requirePermission('quotat
       quotation.hotelId,
       quotation.hotelName
     );
+    textGuest({
+      kind: 'quote',
+      phone: quotation.clientPhone,
+      name: quotation.clientName,
+      hotelName: quotation.hotelName,
+      hotelId: quotation.hotelId,
+      tenantId: quotation.tenantId,
+      bookingId: quotation.id,
+      reference: quotation.id,
+      checkIn: quotation.checkIn,
+      checkOut: quotation.checkOut,
+      room: quotation.roomType,
+      amount: quotation.total
+    });
 
     res.json({
       success: true,
@@ -1726,6 +1859,20 @@ router.post('/quotations/:id/convert-to-booking', requireAuth, requirePermission
       targetHotelId,
       targetHotelName
     );
+    textGuest({
+      kind: 'booking',
+      phone: newBooking.phone,
+      name: newBooking.guest,
+      hotelName: targetHotelName,
+      hotelId: targetHotelId,
+      tenantId: newBooking.tenantId,
+      bookingId: newBooking.id,
+      reference: newBooking.id,
+      checkIn: newBooking.checkIn,
+      checkOut: newBooking.checkOut,
+      room: newBooking.roomType,
+      amount: newBooking.amount
+    });
 
     res.json({
       success: true,
@@ -2604,6 +2751,21 @@ router.post('/ota-bookings', requireAuth, requirePermission('bookings.create'), 
     });
 
     await logAudit(req.admin.name, 'OTA BOOKING ADDED', `${bookingId} ${source} ×${roomsCount} ${room.type}`, hotelId, hotelName);
+    textGuest({
+      kind: 'booking',
+      phone: booking.phone,
+      name: booking.guest,
+      hotelName,
+      hotelId,
+      tenantId: booking.tenantId,
+      bookingId: booking.id,
+      invoiceId,
+      reference: booking.id,
+      checkIn: booking.checkIn,
+      checkOut: booking.checkOut,
+      room: booking.roomType,
+      amount: amount + tax
+    });
     res.status(201).json(booking);
   } catch (err) {
     sendLiveError(res, err);

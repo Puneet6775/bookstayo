@@ -436,6 +436,22 @@ const EmailLogSchema = new mongoose.Schema({
   error: { type: String }
 }, { timestamps: true });
 
+const SmsLogSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true },
+  hotelId: { type: Number, index: true },
+  hotelName: { type: String, default: '' },
+  tenantId: { type: String, default: '', index: true },
+  bookingId: { type: String, default: '' },
+  invoiceId: { type: String, default: '' },
+  kind: { type: String, required: true },
+  recipient: { type: String, required: true },
+  templateId: { type: String, default: '' },
+  body: { type: String, default: '' },
+  status: { type: String, default: 'TEST' },
+  messageId: { type: String, default: '' },
+  error: { type: String, default: '' }
+}, { timestamps: true });
+
 // 16. Razorpay Payment & Transaction Model
 const PaymentSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
@@ -565,6 +581,7 @@ export const GuestMessage = mongoose.model('GuestMessage', GuestMessageSchema);
 export const Admin = mongoose.model('Admin', AdminSchema);
 export const BookingOverlay = mongoose.model('BookingOverlay', BookingOverlaySchema);
 export const EmailLog = mongoose.model('EmailLog', EmailLogSchema);
+export const SmsLog = mongoose.model('SmsLog', SmsLogSchema);
 export const Payment = mongoose.model('Payment', PaymentSchema);
 export const Quotation = mongoose.model('Quotation', QuotationSchema);
 

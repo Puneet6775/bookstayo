@@ -1,10 +1,11 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Booking, WebsiteAccount } from '../models/index.js';
 import { ENV } from '../config/env.js';
 import { fail } from './localInventory.js';
 import { sendGenericEmail } from './emailService.js';
+import { sendMobileOtp } from './msg91.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE_MS = 10 * 60 * 1000;
@@ -71,13 +72,18 @@ async function deliverCode({ channel, email, phone, name, code }) {
     });
     if (sent.success) return { delivered: true, channel };
   }
-  if (channel === 'phone' && process.env.SMS_WEBHOOK_URL) {
-    const response = await fetch(process.env.SMS_WEBHOOK_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: phone, text: `Your BookStayo verification code is ${code}. It expires in 10 minutes.` })
-    });
-    if (response.ok) return { delivered: true, channel };
+  if (channel === 'phone') {
+    const result = await sendMobileOtp({ phone, code, name });
+    if (result.delivered) return { delivered: true, channel, testMode: false };
+    if (result.testMode) return { delivered: false, channel, devCode: code, testMode: true };
+    if (process.env.SMS_WEBHOOK_URL) {
+      const response = await fetch(process.env.SMS_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: phone, text: `Your BookStayo verification code is ${code}. It expires in 10 minutes.` })
+      });
+      if (response.ok) return { delivered: true, channel, testMode: false };
+    }
   }
   if (process.env.NODE_ENV === 'production') {
     throw fail(channel === 'phone'
@@ -128,8 +134,8 @@ export async function resendCode(body) {
   const id = parseUserId(body.userId);
   const account = await WebsiteAccount.findOne(id.email ? { email: id.email } : { phone: id.phone });
   if (!account) throw fail('Create an account first.');
-  if (account.verified) throw fail('This account is already verified. Sign in.');
   const channel = body.channel === 'phone' || body.channel === 'email' ? body.channel : account.verifyChannel;
+  if (account.verified && channel !== 'phone') throw fail('This account is already verified. Sign in.');
   if (channel === 'email' && !account.email) throw fail('This account has no email. Verify with your phone.');
   if (channel === 'phone' && !account.phone) throw fail('This account has no phone number. Verify with your email.');
   const { code, verifyCodeHash, verifyExpires } = freshCode();
@@ -139,6 +145,41 @@ export async function resendCode(body) {
   await account.save();
   const delivery = await deliverCode({ channel, email: account.email, phone: account.phone, name: account.name, code });
   return { userId: channel === 'email' ? account.email : account.phone, ...delivery };
+}
+
+export async function requestPhoneOtp(body) {
+  const phone = phoneDigits(body.phone);
+  if (phone.length < 10 || phone.length > 15) throw fail('Enter a valid phone number.');
+  let account = await WebsiteAccount.findOne({ phone });
+  if (!account) {
+    const name = String(body.name || '').trim();
+    if (name.length < 2 || name.length > 150) return { needsName: true, phone };
+    const issued = freshCode();
+    try {
+      account = await WebsiteAccount.create({
+        name,
+        phone,
+        passwordHash: await bcrypt.hash(randomBytes(24).toString('hex'), 10),
+        verified: false,
+        verifyChannel: 'phone',
+        verifyCodeHash: issued.verifyCodeHash,
+        verifyExpires: issued.verifyExpires
+      });
+      const delivery = await deliverCode({ channel: 'phone', phone, name, code: issued.code });
+      return { userId: phone, needsName: false, created: true, ...delivery };
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      account = await WebsiteAccount.findOne({ phone });
+      if (!account) throw error;
+    }
+  }
+  const { code, verifyCodeHash, verifyExpires } = freshCode();
+  account.verifyChannel = 'phone';
+  account.verifyCodeHash = verifyCodeHash;
+  account.verifyExpires = verifyExpires;
+  await account.save();
+  const delivery = await deliverCode({ channel: 'phone', phone, name: account.name, code });
+  return { userId: phone, needsName: false, created: false, ...delivery };
 }
 
 export async function verifyAccount(body) {

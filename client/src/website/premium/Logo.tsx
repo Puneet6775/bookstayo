@@ -8,7 +8,7 @@ export function Logo() {
         alt="BookStayo"
         width={419}
         height={99}
-        fetchPriority="high"
+        fetchpriority="high"
       />
     </Link>
   );

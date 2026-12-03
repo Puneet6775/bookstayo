@@ -17,8 +17,10 @@ import {
   ShieldCheck,
   CheckCircle2,
   Clock,
-  AlertCircle
+  AlertCircle,
+  RotateCcw
 } from 'lucide-react';
+import { Modal } from '../components/common/Modal';
 
 export function BillingInvoicesPage({
   invoices = [],
@@ -27,12 +29,16 @@ export function BillingInvoicesPage({
   onSelectInvoice,
   onEditInvoice,
   onCreateInvoice,
-  onPayInvoice
+  onPayInvoice,
+  onRefundInvoice
 }) {
   const [mainView, setMainView] = useState('INVOICES'); // 'INVOICES' | 'TRANSACTIONS'
   const [filter, setFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [hotelFilter, setHotelFilter] = useState(selectedHotelId || 'ALL');
+  const [refundTarget, setRefundTarget] = useState(null);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundError, setRefundError] = useState('');
 
   // Fetch Razorpay payments list from server
   const { data: payments = [], isLoading: isPaymentsLoading } = useQuery({
@@ -298,6 +304,20 @@ export function BillingInvoicesPage({
                               <span>Pay</span>
                             </button>
                           )}
+                          {Number(inv.paidAmount || 0) > 0 && (
+                            <button
+                              onClick={() => {
+                                setRefundTarget(inv);
+                                setRefundAmount(String(inv.paidAmount));
+                                setRefundError('');
+                              }}
+                              className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                              title="Refund the guest and text their phone"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Refund</span>
+                            </button>
+                          )}
                           <button
                             onClick={() => onSelectInvoice && onSelectInvoice(inv)}
                             className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
@@ -371,6 +391,48 @@ export function BillingInvoicesPage({
           </div>
         </Card>
       )}
+      <Modal
+        isOpen={Boolean(refundTarget)}
+        onClose={() => setRefundTarget(null)}
+        title="Refund guest"
+        subtitle={refundTarget ? `${refundTarget.guestName} · ${refundTarget.id}` : ''}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <button type="button" className="px-3 py-2 text-sm font-semibold text-slate-600" onClick={() => setRefundTarget(null)}>Cancel</button>
+            <button
+              type="button"
+              className="px-4 py-2 bg-slate-900 text-white rounded-xl text-sm font-bold"
+              onClick={() => {
+                const paid = Number(refundTarget?.paidAmount || 0);
+                const amount = Math.round(Number(refundAmount) * 100) / 100;
+                if (!(amount > 0) || amount > paid + 0.001) {
+                  setRefundError(`Enter an amount up to ₹${paid.toLocaleString('en-IN')}.`);
+                  return;
+                }
+                onRefundInvoice?.(refundTarget, amount);
+                setRefundTarget(null);
+              }}
+            >
+              Record refund
+            </button>
+          </>
+        }
+      >
+        <label className="block text-sm font-semibold text-slate-700">
+          Amount (₹)
+          <input
+            type="number"
+            min="1"
+            step="1"
+            value={refundAmount}
+            onChange={event => { setRefundAmount(event.target.value); setRefundError(''); }}
+            className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+          />
+        </label>
+        {refundError && <p className="mt-2 text-sm text-red-600" role="alert">{refundError}</p>}
+        <p className="mt-3 text-xs text-slate-500">This lowers the amount paid on the invoice and texts the phone number saved with the booking.</p>
+      </Modal>
     </div>
   );
 }

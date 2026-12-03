@@ -9,7 +9,7 @@ import { Photo } from './Photo';
 const VERIFY_KEY = 'bookstayo-verify';
 
 type View = 'signin' | 'register' | 'verify' | 'bookings';
-type VerifyNote = { userId: string; channel: 'email' | 'phone'; delivered: boolean; devCode?: string };
+type VerifyNote = { userId: string; channel: 'email' | 'phone'; delivered: boolean; devCode?: string; testMode?: boolean };
 type Booking = { reference: string; property: string; roomType: string; checkin: string; checkout: string; status: string; paymentStatus: string; total: number; amountDue: number };
 
 function saveVerify(note: VerifyNote) {
@@ -35,6 +35,8 @@ function Panel({ icon, eyebrow, title, text, children }: { icon: typeof UserRoun
 function SignIn() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [phoneCode, setPhoneCode] = useState(false);
+  const [needsName, setNeedsName] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -55,6 +57,40 @@ function SignIn() {
       setBusy(false);
     }
   }
+  async function sendPhoneCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      const result = await accountAPI('/otp', { phone: fields.phone, name: fields.name || '' });
+      if (result.needsName) {
+        setNeedsName(true);
+        return;
+      }
+      saveVerify({ userId: result.userId, channel: 'phone', delivered: result.delivered, devCode: result.devCode, testMode: result.testMode });
+      openAccount('verify');
+    } catch (reason: any) {
+      setError(reason.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (phoneCode) {
+    return (
+      <Panel icon={UserRound} eyebrow="YOUR ACCOUNT" title="Sign in with a phone code" text={needsName ? 'This number is new. Add your name and we will text a code to open the account.' : 'Enter your phone number. We will text a 6-digit code. A new number can register from here.'}>
+        <form className="premium-commerce-form account-form" onSubmit={sendPhoneCode}>
+          <label>Phone<input name="phone" type="tel" required autoComplete="tel" placeholder="98XXX XXXXX" /></label>
+          {needsName && <label>Full name<input name="name" required autoComplete="name" minLength={2} maxLength={150} /></label>}
+          {error && <p role="alert">{error}</p>}
+          <button className="button" disabled={busy}>{busy ? 'Sending…' : needsName ? 'Create account and send code' : 'Send code'}</button>
+        </form>
+        <div className="account-ctas">
+          <button className="text-link" type="button" onClick={() => { setPhoneCode(false); setNeedsName(false); setError(''); }}>Use a password instead</button>
+        </div>
+      </Panel>
+    );
+  }
   return (
     <Panel icon={UserRound} eyebrow="YOUR ACCOUNT" title="Sign in" text="Use the email or phone number from your registration, and your password. Your bookings are waiting inside.">
       <form className="premium-commerce-form account-form" onSubmit={submit}>
@@ -64,6 +100,7 @@ function SignIn() {
         <button className="button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
       </form>
       <div className="account-ctas">
+        <button className="text-link" type="button" onClick={() => { setPhoneCode(true); setError(''); }}>Sign in with a phone code</button>
         <button className="text-link" type="button" onClick={() => openAccount('register')}>Create an account</button>
         <Link className="text-link" to="/booking" onClick={() => closeAccount()}><Ticket size={17} /> Find a booking with a reference</Link>
       </div>
@@ -95,7 +132,7 @@ function Register() {
     const chosen = channel === 'phone' && !phone && email ? 'email' : channel === 'email' && !email && phone ? 'phone' : channel;
     try {
       const result = await accountAPI('/register', { name: fields.name, email, phone, password: fields.password, channel: chosen });
-      saveVerify({ userId: result.userId, channel: result.channel, delivered: result.delivered, devCode: result.devCode });
+      saveVerify({ userId: result.userId, channel: result.channel, delivered: result.delivered, devCode: result.devCode, testMode: result.testMode });
       openAccount('verify');
     } catch (reason: any) {
       setError(reason.message);
@@ -155,7 +192,7 @@ function Verify() {
     setError('');
     try {
       const result = await accountAPI('/resend', { userId: current.userId, channel: current.channel });
-      const next = { userId: result.userId, channel: result.channel, delivered: result.delivered, devCode: result.devCode };
+      const next = { userId: result.userId, channel: result.channel, delivered: result.delivered, devCode: result.devCode, testMode: result.testMode };
       saveVerify(next);
       setCurrent(next);
       setInfo(result.delivered ? 'We sent a new code.' : 'A new code is ready below.');
@@ -175,9 +212,14 @@ function Verify() {
     );
   }
   const where = current.channel === 'phone' ? 'phone' : 'email';
+  const verifyText = current.testMode
+    ? 'Texts are in test mode until the DLT template is approved. Enter the code shown here. It expires in 10 minutes.'
+    : current.delivered
+      ? `We sent a 6-digit code to your ${where}. It expires in 10 minutes.`
+      : `Confirm the ${where} on this account. The code expires in 10 minutes.`;
   return (
-    <Panel icon={ShieldCheck} eyebrow="VERIFY" title="Enter your code" text={current.delivered ? `We sent a 6-digit code to your ${where}. It expires in 10 minutes.` : `Confirm the ${where} on this account. The code expires in 10 minutes.`}>
-      {current.devCode && <p className="account-code" role="status">This server cannot send {where === 'phone' ? 'texts' : 'email'} yet. Your verification code is <strong>{current.devCode}</strong>.</p>}
+    <Panel icon={ShieldCheck} eyebrow="VERIFY" title="Enter your code" text={verifyText}>
+      {current.devCode && <p className="account-code" role="status">{current.testMode ? 'Texts are in test mode until the DLT template is approved. ' : `This server cannot send ${where === 'phone' ? 'texts' : 'email'} yet. `}Your verification code is <strong>{current.devCode}</strong>.</p>}
       <form className="premium-commerce-form account-form" onSubmit={submit}>
         <label>Verification code<input name="code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" placeholder="6 digits" /></label>
         {error && <p role="alert">{error}</p>}

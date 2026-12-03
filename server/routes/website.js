@@ -9,6 +9,7 @@ import { composeConcierge } from '../services/concierge.js';
 import guestAccountRouter from './guestAccount.js';
 import { partnerRegistration, partnerLeadFields } from '../services/websiteContact.js';
 import { matchesPlace, normalizeAmenity } from '../../shared/catalogue.mjs';
+import { textGuest } from '../services/msg91.js';
 const router=Router();
 const run=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(error){next(error);}};
 const audit=(req,action,target,hotelId)=>AuditLog.create({id:randomUUID(),user:req.admin.name,action,target,hotelId});
@@ -81,6 +82,7 @@ router.post('/website/partners',throttle,run(async(req,res)=>{
     roomsNeeded:0,targetDates:'To be discussed',estBudget:0,status:'New Enquiry',salesperson:'',
     ...partnerLeadFields(details),
     history:[{action:'Website partner registration received',changedBy:'Website',newValue:id}]});
+  textGuest({kind:'enquiry',phone:guest.phone,name:guest.name,hotelName:'BookStayo',reference:id,bookingId:id});
   res.status(201).json({reference:id,message:'Your partner registration has reached BookStayo. Our partnerships team will get in touch.'});
 }));
 router.post('/website/enquiries',throttle,run(async(req,res)=>{
@@ -93,6 +95,7 @@ router.post('/website/enquiries',throttle,run(async(req,res)=>{
     estBudget:trip?trip.price*people:0,enquiryType:'Inquiry',source:'Website Inquiry',status:'New Enquiry',salesperson:'',
     remarks:`${hotel?`Property: ${hotel.name}. `:''}${trip?`Trip: ${trip.title}. ${people} traveller(s). `:''}${String(req.body.message||'').slice(0,5000)}`,
     history:[{action:'Website enquiry received',changedBy:'Website',newValue:id}]});
+  textGuest({kind:'enquiry',phone:guest.phone,name:guest.name,hotelName:hotel?.name||trip?.title||'BookStayo',hotelId:hotel?.hotelId,tenantId:hotel?`HTL-${String(hotel.hotelId).padStart(3,'0')}`:'',reference:id,bookingId:id});
   res.status(201).json({reference:id,message:'Your enquiry has reached BookStayo. Our team will get in touch.'});
 }));
 router.use('/website-admin',requireAuth);

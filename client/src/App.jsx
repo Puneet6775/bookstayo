@@ -625,6 +625,19 @@ export default function App() {
     }
   });
 
+  const refundInvoiceMutation = useMutation({
+    mutationFn: api.refundInvoice,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['auditLogs'] });
+      queryClient.invalidateQueries({ queryKey: ['payments'] });
+      showToast.success('Refund recorded.');
+    },
+    onError: (err) => showToast.error(err.message || 'Refund could not be recorded')
+  });
+
   const toggleTaskMutation = useMutation({
     mutationFn: api.toggleTask,
     onSuccess: () => {
@@ -1573,6 +1586,7 @@ export default function App() {
                 onEditInvoice={(inv) => { setInvoiceToEdit(inv); setInvoiceEditorOpen(true); }}
                 onCreateInvoice={() => { setInvoiceToEdit(null); setInvoiceEditorOpen(true); }}
                 onPayInvoice={(inv) => { setSelectedInvoice(inv); setFolioModalOpen(true); }}
+                onRefundInvoice={(inv, amount) => refundInvoiceMutation.mutate({ invoiceId: inv.id, amount })}
               />
             )
           )}

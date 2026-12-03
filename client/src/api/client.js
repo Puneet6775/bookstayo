@@ -246,6 +246,7 @@ export const api = {
   createInvoice: (data) => fetchJson('/invoices', { method: 'POST', body: JSON.stringify(data) }),
   updateInvoice: (id, data) => fetchJson(`/invoices/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   payInvoice: (data) => fetchJson('/invoices/pay', { method: 'POST', body: JSON.stringify(data) }),
+  refundInvoice: (data) => fetchJson('/invoices/refund', { method: 'POST', body: JSON.stringify(data) }),
   sendInvoiceEmail: (id, email) => fetchJson(`/invoices/${id}/send-email`, { method: 'POST', body: JSON.stringify({ email }) }),
 
   // Quotations & Proposals

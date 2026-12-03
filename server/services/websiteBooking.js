@@ -4,6 +4,7 @@ import { inventory, stayWindow, withInventoryLock, fail } from './localInventory
 import { todayISO } from './bookstayoMappers.js';
 import { createRazorpayOrder, verifyPaymentSignature } from './razorpayService.js';
 import { sendBookingConfirmationEmail } from './emailService.js';
+import { textGuest } from './msg91.js';
 import { ENV } from '../config/env.js';
 export function guestDetails(body, { address = false } = {}) {
   const name=String(body.name||'').trim(), email=String(body.email||'').trim().toLowerCase(),phone=String(body.phone||'').trim();
@@ -79,6 +80,7 @@ export async function reserveWebsite(body) {
       Notification.create({id:randomUUID(),hotelId:q.hotel.hotelId,hotelName:q.hotel.name,category:'Bookings',title:'New website reservation',desc:`${guest.name} · ${q.hotel.name} · ${q.quantity} room(s)`,unread:true}),
       AuditLog.create({id:randomUUID(),hotelId:q.hotel.hotelId,user:'BookStayo Website',action:'WEBSITE RESERVATION',target:id})
     ]);
+    textGuest({kind:'booking',phone:guest.phone,name:guest.name,hotelName:q.hotel.name,hotelId:q.hotel.hotelId,tenantId:booking.tenantId,bookingId:id,reference:id,checkIn:q.dates.checkin,checkOut:q.dates.checkout,room:q.selected.type,amount:q.total});
     return {reference:id,...quoteView(q),status:'EXPECTED',paymentStatus:'PENDING',amountDue:q.total};
   });
 }
@@ -192,6 +194,7 @@ export async function confirmWebsitePayment(body) {
       const hotel=await Hotel.findOne({hotelId:booking.hotelId}).select('smtp').lean();
       sendBookingConfirmationEmail({booking,invoice,customConfig:hotel?.smtp?.user?hotel.smtp:null}).catch(error=>console.error('Booking confirmation email failed:',error.message));
     }
+    textGuest({kind:'booking',phone:booking.phone,name:booking.guest,hotelName:booking.hotelName,hotelId:booking.hotelId,tenantId:booking.tenantId,bookingId:booking.id,invoiceId:invoice?.id||'',reference:booking.id,checkIn:booking.checkIn,checkOut:booking.checkOut,room:booking.roomType,amount:booking.amount});
     Guest.updateOne({id:booking.guestId},{$inc:{totalStays:1,totalSpent:booking.amount}}).catch(()=>{});
   }
   return paymentView(booking,payment);
