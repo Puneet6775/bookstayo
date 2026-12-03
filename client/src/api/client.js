@@ -80,7 +80,9 @@ export const api = {
   getWebsiteAdmin:()=>fetchJson('/website-admin'),
   saveWebsiteContent:(content,publish)=>fetchJson('/website-admin/content',{method:'PUT',body:JSON.stringify({content,publish})}),
   saveWebsiteHotel:(id,data)=>fetchJson(`/website-admin/hotels/${id}`,{method:'PUT',body:JSON.stringify(data)}),
+  deleteWebsiteHotel:(id)=>fetchJson(`/website-admin/hotels/${id}`,{method:'DELETE'}),
   saveWebsiteRoom:(id,typeId,data)=>fetchJson(`/website-admin/hotels/${id}/room-types/${typeId}`,{method:'PUT',body:JSON.stringify(data)}),
+  deleteWebsiteRoom:(id,typeId)=>fetchJson(`/website-admin/hotels/${id}/room-types/${typeId}`,{method:'DELETE'}),
   saveWebsiteTrip:(data)=>fetchJson(`/website-admin/trips/${data.slug}`,{method:'PUT',body:JSON.stringify(data)}),
   // Auth API
   login: async (email, password) => {

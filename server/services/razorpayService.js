@@ -63,8 +63,10 @@ export async function createRazorpayOrder({ amount, currency = 'INR', receipt, n
       isSimulated: false
     };
   } catch (err) {
+    const description = String(err?.error?.description || err?.message || '');
+    if (description && !err.message) err.message = description;
     // If Razorpay API rejects the credentials (e.g. invalid key/secret in test mode)
-    if (err.statusCode === 401 || err?.error?.description?.toLowerCase().includes('authentication failed')) {
+    if (err.statusCode === 401 || description.toLowerCase().includes('authentication failed')) {
       console.warn('⚠️ Razorpay API authentication failed (HTTP 401). Using simulated test order mode for local development. Please double-check RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env.');
       return {
         id: `order_test_${Date.now()}`,

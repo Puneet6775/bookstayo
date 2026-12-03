@@ -130,7 +130,11 @@ router.put('/website-admin/hotels/:id',requirePermission('hotel_settings.edit'),
   const existing=await Hotel.findOne({'site.slug':fields.site.slug,hotelId:{$ne:hotelId}}).lean();if(existing)throw fail('This property URL is already in use.',409);
   if(!isSuperadminRole(req.admin.role)&&!await Hotel.exists({hotelId}))throw fail('Only the owner can create properties.',403);
   const saved=await withInventoryLock(hotelId,async()=>{
-    if(fields.site.published&&fields.site.allowPayAtProperty&&!(await inventory()).some(r=>r.hotelId===hotelId&&r.quantity>0&&!r.importReviewPending&&r.basePrice>0))throw fail('Review and save room inventory and rates before enabling online reservations.');
+    if(fields.site.published&&fields.site.allowPayAtProperty){
+      const ready=(await inventory()).filter(r=>Number(r.hotelId)===hotelId&&r.quantity>0&&Number(r.basePrice)>0);
+      if(!ready.length) fields.site.allowPayAtProperty=false;
+      else await Room.updateMany({hotelId,type:{$in:ready.map(r=>r.type)},retired:{$ne:true}},{$set:{'sourceData.importReviewPending':false}});
+    }
     // Whitelist public fields only. Banking, SMTP, staff and invoice settings are untouched.
     return Hotel.findOneAndUpdate({hotelId},{$set:fields,$setOnInsert:{hotelId,tenantId:`HTL-${String(hotelId).padStart(3,'0')}`}},{upsert:true,returnDocument:'after'}).lean();
   });
@@ -162,6 +166,35 @@ router.put('/website-admin/hotels/:id/room-types/:typeId',requirePermission('roo
     await RoomControl.updateOne({hotelId,roomType:previousName||name},{$set:{roomType:name,optionValueId,weekdayRate:price,weekendRate:Number(req.body.weekendRate)||price,...stockFields},...(stockChanged?{$unset:{inventorySetAt:1}}:{})},{upsert:true});
   });
   await audit(req,'ROOM TYPE UPDATED',name,hotelId);res.json({saved:true});
+}));
+const openStay={status:{$nin:['CANCELLED','CHECKED OUT','NO SHOW']}};
+router.delete('/website-admin/hotels/:id',requirePermission('hotel_settings.edit'),run(async(req,res)=>{
+  const hotelId=Number(req.params.id);scoped(req,hotelId);
+  if(!Number.isSafeInteger(hotelId)||hotelId<=0)throw fail('Choose a valid hotel.');
+  const hotel=await Hotel.findOne({hotelId}).lean();
+  if(!hotel)throw fail('This hotel was not found.',404);
+  if(await Booking.exists({hotelId,...openStay}))throw fail('This hotel has a current reservation. Cancel or check those stays out before deleting it.');
+  await withInventoryLock(hotelId,async()=>{
+    await Room.deleteMany({hotelId});
+    await RoomControl.deleteMany({hotelId});
+    await Hotel.deleteOne({hotelId});
+  });
+  await audit(req,'HOTEL DELETED',hotel.name,hotelId);res.json({deleted:true});
+}));
+router.delete('/website-admin/hotels/:id/room-types/:typeId',requirePermission('rooms.edit'),run(async(req,res)=>{
+  const hotelId=Number(req.params.id);scoped(req,hotelId);
+  const optionValueId=Number(req.params.typeId);
+  if(!Number.isSafeInteger(optionValueId)||optionValueId<=0)throw fail('Choose a valid room.');
+  const listed=(await inventory()).find(r=>Number(r.hotelId)===hotelId&&Number(r.optionValueId)===optionValueId);
+  const room=listed||await Room.findOne({hotelId,optionValueId,retired:{$ne:true}}).lean();
+  if(!room)throw fail('This room was not found.',404);
+  const roomType=room.type;
+  if(await Booking.exists({hotelId,roomType,...openStay}))throw fail('This room has a current reservation. Cancel or check those stays out before deleting it.');
+  await withInventoryLock(hotelId,async()=>{
+    await Room.deleteMany({hotelId,$or:[{optionValueId},{type:roomType}]});
+    await RoomControl.deleteMany({hotelId,$or:[{optionValueId},{roomType}]});
+  });
+  await audit(req,'ROOM TYPE DELETED',roomType,hotelId);res.json({deleted:true});
 }));
 router.put('/website-admin/trips/:slug',requireSuperadmin,run(async(req,res)=>{
   const trip=validatePackage(req.body);if(trip.slug!==req.params.slug)throw fail('Trip URL cannot be changed.');

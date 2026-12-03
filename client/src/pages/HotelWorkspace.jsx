@@ -1,9 +1,19 @@
 import React, { useState } from 'react';
-import { ArrowLeft, BedDouble, Image as ImageIcon, Plus, Save } from 'lucide-react';
+import { ArrowLeft, BedDouble, Image as ImageIcon, Plus, Save, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { Button } from '../components/common/Button';
 import { showToast } from '../components/common/Toast';
+import { AMENITY_OPTIONS, normalizeAmenity } from '../../../shared/catalogue.mjs';
+
+function amenitySelection(values = []) {
+  const selected = [];
+  for (const value of values) {
+    const name = normalizeAmenity(value);
+    if (name && !selected.includes(name)) selected.push(name);
+  }
+  return selected;
+}
 
 const fieldClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800';
 
@@ -64,7 +74,7 @@ export function blankHotel(hotels) {
     gallery: [],
     galleryCategories: [],
     videos: [],
-    amenitiesText: '',
+    amenities: [],
     policies: '',
     published: false,
     featured: false,
@@ -91,7 +101,7 @@ export function hotelToForm(hotel) {
     gallery: Array.isArray(site.gallery) ? site.gallery : (hotel.gallery || []),
     galleryCategories: site.galleryCategories || [],
     videos: site.videos || [],
-    amenitiesText: (site.amenities || []).join(', '),
+    amenities: amenitySelection(site.amenities),
     policies: site.policies || '',
     published: Boolean(site.published),
     featured: Boolean(site.featured),
@@ -117,7 +127,7 @@ function payloadFrom(form) {
     gallery: form.gallery,
     galleryCategories: form.galleryCategories,
     videos: form.videos,
-    amenities: form.amenitiesText.split(',').map((item) => item.trim()).filter(Boolean),
+    amenities: form.amenities,
     policies: form.policies,
     published: form.published,
     featured: form.featured,
@@ -159,11 +169,24 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
     event.preventDefault();
     setBusy(true);
     try {
-      await api.saveWebsiteHotel(form.hotelId, payloadFrom(form));
+      const payload = payloadFrom(form);
+      let savedHotel;
+      try {
+        savedHotel = await api.saveWebsiteHotel(form.hotelId, payload);
+      } catch (error) {
+        if (!(payload.allowPayAtProperty && /online reservations|book online/i.test(error.message || ''))) throw error;
+        savedHotel = await api.saveWebsiteHotel(form.hotelId, { ...payload, allowPayAtProperty: false });
+        set('allowPayAtProperty', false);
+      }
       await cache.invalidateQueries({ queryKey: ['hotels'] });
       await cache.invalidateQueries({ queryKey: ['rooms'] });
       setSaved(true);
-      showToast.success('Hotel saved.');
+      if (form.allowPayAtProperty && savedHotel?.site?.allowPayAtProperty === false) {
+        set('allowPayAtProperty', false);
+        showToast.success('Hotel saved. Add a room with a rate and units, then turn on online booking.');
+      } else {
+        showToast.success('Hotel saved.');
+      }
     } catch (error) {
       showToast.error(error.message);
     } finally {
@@ -187,6 +210,40 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
       await cache.invalidateQueries({ queryKey: ['rooms'] });
       setRoom(null);
       showToast.success('Room saved. It is open for booking unless you mark it Sold Out.');
+    } catch (error) {
+      showToast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteHotel = async () => {
+    const name = form.name || 'this hotel';
+    if (!window.confirm(`Delete ${name}? This removes the hotel and its rooms from the website.`)) return;
+    setBusy(true);
+    try {
+      await api.deleteWebsiteHotel(form.hotelId);
+      await cache.invalidateQueries({ queryKey: ['hotels'] });
+      await cache.invalidateQueries({ queryKey: ['rooms'] });
+      showToast.success('Hotel deleted.');
+      onBack();
+    } catch (error) {
+      showToast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteRoom = async (item) => {
+    const name = item.name || item.type || 'this room';
+    if (!window.confirm(`Delete ${name}? It will no longer appear for this hotel.`)) return;
+    setBusy(true);
+    try {
+      await api.deleteWebsiteRoom(form.hotelId, item.optionValueId);
+      await cache.invalidateQueries({ queryKey: ['hotels'] });
+      await cache.invalidateQueries({ queryKey: ['rooms'] });
+      if (room && Number(room.optionValueId) === Number(item.optionValueId)) setRoom(null);
+      showToast.success('Room deleted.');
     } catch (error) {
       showToast.error(error.message);
     } finally {
@@ -233,13 +290,35 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
             <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => readImage(e.target.files?.[0], (url) => set('gallery', [...form.gallery, url]), (message) => showToast.error(message))} />
           </label>
         </Field>
-        <Field label="Amenities, separated by commas"><input className={fieldClass} value={form.amenitiesText} onChange={(e) => set('amenitiesText', e.target.value)} placeholder="Wi-Fi, Breakfast, Parking" /></Field>
+        <fieldset>
+          <legend className="text-sm font-medium text-slate-700">Amenities</legend>
+          <p className="mt-1 text-xs text-slate-500">Tick the ones this hotel offers. They appear on the website.</p>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {[...AMENITY_OPTIONS, ...form.amenities.filter((name) => !AMENITY_OPTIONS.includes(name))].map((name) => {
+              const selected = form.amenities.includes(name);
+              return (
+                <label key={name} className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm ${selected ? 'border-lime-400 bg-lime-50 font-semibold text-lime-950' : 'border-slate-200 bg-white text-slate-700'}`}>
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-lime-600"
+                    checked={selected}
+                    onChange={(event) => set('amenities', event.target.checked ? [...form.amenities.filter((item) => item !== name), name] : form.amenities.filter((item) => item !== name))}
+                  />
+                  {name}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
         <div className="flex flex-wrap gap-5 text-sm text-slate-700">
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.published} onChange={(e) => set('published', e.target.checked)} /> Show on the website</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.allowPayAtProperty} onChange={(e) => set('allowPayAtProperty', e.target.checked)} /> Guests can book online</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => set('featured', e.target.checked)} /> Featured</label>
         </div>
-        <Button type="submit" disabled={busy} icon={Save}>{busy ? 'Saving…' : 'Save hotel'}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={busy} icon={Save}>{busy ? 'Saving…' : 'Save hotel'}</Button>
+          {saved && <Button type="button" variant="danger" disabled={busy} icon={Trash2} onClick={deleteHotel}>Delete hotel</Button>}
+        </div>
       </form>
 
       {saved && (
@@ -257,14 +336,17 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
               const rate = Number(item.weekdayRate ?? item.basePrice ?? item.price) || 0;
               const closed = Boolean(item.soldOut) || open <= 0;
               return (
-              <button type="button" key={item.optionValueId || item.name} onClick={() => setRoom(roomToForm(item))} className="flex gap-3 rounded-xl border border-slate-200 p-3 text-left hover:border-slate-300">
-                {item.images?.[0] ? <img src={item.images[0]} alt="" className="h-16 w-20 rounded-lg object-cover" /> : <span className="flex h-16 w-20 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><BedDouble className="h-5 w-5" /></span>}
-                <span>
-                  <strong className="block text-slate-900">{item.name || item.type}</strong>
-                  <span className="mt-1 block text-sm text-slate-500">{item.quantity || 0} units · sleeps {item.maxOcc || 2} · ₹{rate.toLocaleString('en-IN')}</span>
-                  <span className={`mt-1 block text-xs font-semibold ${closed ? 'text-rose-700' : 'text-emerald-700'}`}>{closed ? 'Not available' : `${open} open`}</span>
-                </span>
-              </button>
+              <div key={item.optionValueId || item.name} className="flex gap-3 rounded-xl border border-slate-200 p-3">
+                <button type="button" onClick={() => setRoom(roomToForm(item))} className="flex min-w-0 flex-1 gap-3 text-left">
+                  {item.images?.[0] ? <img src={item.images[0]} alt="" className="h-16 w-20 rounded-lg object-cover" /> : <span className="flex h-16 w-20 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><BedDouble className="h-5 w-5" /></span>}
+                  <span>
+                    <strong className="block text-slate-900">{item.name || item.type}</strong>
+                    <span className="mt-1 block text-sm text-slate-500">{item.quantity || 0} units · sleeps {item.maxOcc || 2} · ₹{rate.toLocaleString('en-IN')}</span>
+                    <span className={`mt-1 block text-xs font-semibold ${closed ? 'text-rose-700' : 'text-emerald-700'}`}>{closed ? 'Not available' : `${open} open`}</span>
+                  </span>
+                </button>
+                <button type="button" disabled={busy} onClick={() => deleteRoom(item)} className="self-start rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50" aria-label={`Delete ${item.name || item.type}`}>Delete</button>
+              </div>
               );
             })}
             {rooms.length === 0 && <p className="text-sm text-slate-500">No rooms yet. Add the first room for this hotel.</p>}
@@ -289,6 +371,7 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
               <div className="flex gap-2">
                 <Button type="submit" disabled={busy} icon={Save}>{busy ? 'Saving…' : 'Save room'}</Button>
                 <Button type="button" variant="outline" onClick={() => setRoom(null)}>Cancel</Button>
+                {!room.isNew && <Button type="button" variant="danger" disabled={busy} icon={Trash2} onClick={() => deleteRoom(room)}>Delete room</Button>}
               </div>
             </form>
           )}

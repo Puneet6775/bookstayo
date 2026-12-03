@@ -156,7 +156,9 @@ export async function startWebsitePayment(body) {
       return paymentView(booking,payment,order);
     } catch(error) {
       await discardHold();
-      throw error.statusCode?error:fail(error.message||'Payment could not be started.');
+      const description=String(error?.error?.description||error?.message||'');
+      if(/access denied|authentication failed/i.test(description))throw fail('Razorpay rejected the payment keys, so this stay was not booked.');
+      throw error.statusCode?error:fail(description||'Payment could not be started.');
     }
   });
 }

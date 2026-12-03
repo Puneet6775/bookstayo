@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {matchesPlace,normalizePlace,normalizeAmenity} from '../../shared/catalogue.mjs';
+import {AMENITY_OPTIONS,matchesPlace,normalizePlace,normalizeAmenity} from '../../shared/catalogue.mjs';
 import {validateProperty} from './websiteContent.js';
 test('destination matching supports city aliases, names and addresses',()=>{
  assert.equal(normalizePlace(' Nanital '),'nainital');
@@ -10,6 +10,7 @@ test('destination matching supports city aliases, names and addresses',()=>{
  assert.equal(matchesPlace({destination:'Mussoorie'},'Goa'),false);
  assert.equal(normalizeAmenity('Free WiFi'),'Wi-Fi');
  assert.equal(normalizeAmenity('Swimming Pool'),'Pool');
+ assert.ok(AMENITY_OPTIONS.includes('Wi-Fi') && AMENITY_OPTIONS.includes('Breakfast') && new Set(AMENITY_OPTIONS).size===AMENITY_OPTIONS.length);
 });
 test('enquiry-only catalogues can preserve large real galleries while booking requires terms',()=>{
  const input={name:'Captured Lodge',address:'Mussoorie',slug:'captured-lodge',destination:'Mussoorie',propertyType:'Hotel',description:'',policies:'',cover:'/photo.jpg',gallery:Array.from({length:213},(_,i)=>`/photos/${i}.jpg`),amenities:[],published:true,allowPayAtProperty:false,taxRate:12,checkInTime:'14:00',checkOutTime:'11:00',galleryCategories:[{name:'Exterior',images:['/photo.jpg']}]};

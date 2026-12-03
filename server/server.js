@@ -84,7 +84,8 @@ if(existsSync(path.join(webRoot,'index.html'))) {
 // Global Error Handler
 app.use((err, req, res, next) => {
   console.error("Internal Server Error:", err);
-  res.status(err.statusCode || (err.code===11000?409:500)).json({error:err.statusCode?err.message:err.code===11000?"This record already exists.":"Internal Server Error"});
+  const detail = err.message || err.error?.description || err.error?.reason || 'Request could not be completed.';
+  res.status(err.statusCode || (err.code===11000?409:500)).json({error:err.statusCode?detail:err.code===11000?"This record already exists.":"Internal Server Error"});
 });
 
 io.use(async (socket, next) => {
