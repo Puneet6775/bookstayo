@@ -79,3 +79,14 @@ export async function accountAPI(path, body, method = body ? 'POST' : 'GET') {
   }
   return data;
 }
+
+export async function openAccountFile(path) {
+  const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${base}/website/account${path}`, { headers, cache: 'no-store' });
+  if (!response.ok) throw new Error('The ID file could not be opened.');
+  const url = URL.createObjectURL(await response.blob());
+  window.open(url, '_blank', 'noopener,noreferrer');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}

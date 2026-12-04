@@ -32,24 +32,27 @@ export const authStorage = {
   }
 };
 
-async function fetchJson(endpoint, options = {}) {
-  const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+function authHeaders(extra = {}) {
   const token = authStorage.getToken();
   const admin = authStorage.getAdmin();
   const selectedHotelId = authStorage.getSelectedHotelId();
-
   const hotelIdHeader = admin?.hotelId != null
     ? String(admin.hotelId)
     : (selectedHotelId && selectedHotelId !== 'ALL' ? selectedHotelId : null);
-
   const tenantIdHeader = admin?.tenantId || (hotelIdHeader ? `HTL-${String(hotelIdHeader).padStart(3, '0')}` : null);
-
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(hotelIdHeader ? { 'x-hotel-id': hotelIdHeader } : {}),
     ...(tenantIdHeader ? { 'x-tenant-id': tenantIdHeader } : {}),
-    ...options.headers,
+    ...extra,
+  };
+}
+
+async function fetchJson(endpoint, options = {}) {
+  const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    ...authHeaders(options.headers),
   };
 
   const response = await fetch(url, {
@@ -148,6 +151,16 @@ export const api = {
     return fetchJson(`/bookings${query ? `?${query}` : ''}`);
   },
   getBooking: (id) => fetchJson(`/bookings/${id}`),
+  bookingIdProofs: (id) => fetchJson(`/bookings/${encodeURIComponent(id)}/id-proofs`),
+  uploadBookingIdProof: (id, data) => fetchJson(`/bookings/${encodeURIComponent(id)}/id-proofs`, { method: 'POST', body: JSON.stringify(data) }),
+  guestIdProofs: (id) => fetchJson(`/guests/${encodeURIComponent(id)}/id-proofs`),
+  openIdProof: async (id) => {
+    const response = await fetch(`${API_BASE}/id-proofs/${encodeURIComponent(id)}`, { headers: authHeaders(), cache: 'no-store' });
+    if (!response.ok) throw new Error('The ID file could not be opened.');
+    const url = URL.createObjectURL(await response.blob());
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  },
   createBooking: (data) => fetchJson('/bookings', { method: 'POST', body: JSON.stringify(data) }),
   updateBooking: (id, data) => fetchJson(`/bookings/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   cancelBooking: (id) => fetchJson(`/bookings/${id}`, { method: 'DELETE' }),

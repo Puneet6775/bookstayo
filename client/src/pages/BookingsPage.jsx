@@ -34,8 +34,8 @@ export function BookingsPage({
     setSharingId(`${booking.id}:whatsapp`);
     try {
       const full = await api.getBooking(booking.id).catch(() => booking);
-      await openBookingWhatsApp(full, full.invoice, hotelFor(full));
-      showToast.success('WhatsApp is open with the booking confirmation. Press send in that chat.');
+      const file = await openBookingWhatsApp(full, full.invoice, hotelFor(full));
+      showToast.success(`WhatsApp is open. The invoice is saved as ${file}. Attach that PDF in the chat, then send.`);
     } catch (error) {
       showToast.error(error.message || 'Could not prepare the WhatsApp confirmation.');
     } finally {

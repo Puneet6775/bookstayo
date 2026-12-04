@@ -90,7 +90,7 @@ export async function inventory(dates = {}) {
 export async function localHotels(dates = {}) {
   const [hotels, rooms] = await Promise.all([Hotel.find({hotelId:{$ne:null}}).sort({hotelId:1}).lean(),inventory(dates)]);
   // Explicit projection: never expose banking, SMTP secrets or private finance settings.
-  return hotels.map(h=>({id:h.hotelId,hotelId:h.hotelId,tenantId:h.tenantId,name:h.name,address:h.address,phone:h.phone,email:h.email,
+  return hotels.map(h=>({id:h.hotelId,hotelId:h.hotelId,tenantId:h.tenantId,name:h.name,address:h.address,phone:h.phone,email:h.email,gstin:h.gstin||'',
     taxRate:h.taxRate,checkInTime:h.checkInTime,checkOutTime:h.checkOutTime,slug:h.site?.slug||`hotel-${h.hotelId}`,
     city:h.site?.destination||'',site:h.site||{},gallery:h.site?.gallery?.length?h.site.gallery:[h.site?.cover].filter(Boolean),
     galleryCategories:(h.site?.galleryCategories??h.sourceData?.galleryCategories??[]).map(g=>({name:g.name,images:g.images})),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildInvoicePdf, confirmationText } from './bookingDocument.js';
+import { buildInvoicePdf, confirmationText, invoiceFileName } from './bookingDocument.js';
 
 const booking = {
   id: 'WEB-1',
@@ -43,9 +43,34 @@ test('the short booking code is the reference guests see', () => {
   assert.doesNotMatch(text, /WEB-1/);
 });
 
-test('invoice pdf is a real pdf document', () => {
-  const pdf = new TextDecoder().decode(buildInvoicePdf(booking, { id: 'INV-1', total: 11760 }, { phone: '7037724266' }));
+test('invoice pdf is a hotel tax invoice', () => {
+  const pdf = new TextDecoder().decode(buildInvoicePdf(booking, {
+    id: 'INV-1', total: 11760, subtotal: 10500, tax: 1260, taxRate: 12, gstin: '29ABCDE1234F1Z5'
+  }, { phone: '7037724266', address: 'Woods Road, Manali', gstin: '29ABCDE1234F1Z5' }));
   assert.match(pdf, /^%PDF-1\.4/);
+  assert.match(pdf, /Sansa by the Woods/);
+  assert.match(pdf, /TAX INVOICE/);
   assert.match(pdf, /Webnest Media/);
+  assert.match(pdf, /H1-R9/);
+  assert.match(pdf, /10,500/);
+  assert.match(pdf, /11,760/);
+  assert.match(pdf, /CGST 6%/);
+  assert.match(pdf, /29ABCDE1234F1Z5/);
+  assert.match(pdf, /Woods Road, Manali/);
+  assert.doesNotMatch(pdf, /BookStayo booking confirmation/);
   assert.match(pdf, /%%EOF/);
+});
+
+test('a placeholder gstin and address are left off the invoice', () => {
+  const pdf = new TextDecoder().decode(buildInvoicePdf(booking, { id: 'INV-1', total: 11760, gstin: '27AAACB1234F1Z5' }, {
+    phone: '7037724266', gstin: '27AAACB1234F1Z5', address: '42 Marina Boulevard, Goa / Mumbai, India'
+  }));
+  assert.doesNotMatch(pdf, /27AAACB1234F1Z5/);
+  assert.doesNotMatch(pdf, /Marina Boulevard/);
+  assert.match(pdf, /Sansa by the Woods/);
+});
+
+test('the invoice file is named for the hotel', () => {
+  assert.equal(invoiceFileName(booking), 'Sansa by the Woods invoice WEB-1.pdf');
+  assert.equal(invoiceFileName({ ...booking, code: 'BS12042601' }), 'Sansa by the Woods invoice BS12042601.pdf');
 });

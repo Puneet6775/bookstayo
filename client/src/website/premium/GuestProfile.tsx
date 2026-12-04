@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BadgeCheck, Heart, Luggage, Share2, ShieldCheck, UserRound } from 'lucide-react';
 import { dateLabel, money } from '../api';
-import { accountAPI, closeAccount, guestSession, openAccount, setGuestToken, subscribeGuest } from '../accountSession';
+import { accountAPI, closeAccount, guestSession, openAccount, openAccountFile, setGuestToken, subscribeGuest } from '../accountSession';
 import { usePremium } from './CRMContext';
 import { Photo } from './Photo';
 import { useSavedStays } from './SavedStays';
@@ -14,6 +14,7 @@ type Profile = {
   name: string; email: string; phone: string; emailVerified: boolean; phoneVerified: boolean;
   gender: string; birthday: string; nationality: string; maritalStatus: string; address: string;
   documents: DocumentRow[]; travellers: Traveller[]; wishlist: string[];
+  idProofs?: { id: string; kind: string; fileName: string; source?: string }[];
 };
 type Trip = {
   reference: string; property: string; roomType: string; roomNumber: string; rooms: number;
@@ -27,7 +28,7 @@ const sections = [
   { id: 'wishlist', title: 'Wishlist', text: 'Save your favorite hotels and homestays. Share with loved ones and plan your trip together.', icon: Heart },
   { id: 'trips', title: 'My Trips', text: 'See booking details, print the voucher, cancel a booking, request a change, and check refund status.', icon: Luggage }
 ];
-const documentKinds = ['Passport', 'Aadhaar', 'Driving licence', 'Voter ID'];
+const documentKinds = ['Passport', 'Aadhaar', 'PAN', 'Driving licence', 'Voter ID', 'Other'];
 
 function sectionFrom(hash: string) {
   const id = hash.replace('#', '');
@@ -66,6 +67,7 @@ export function GuestProfile() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState('');
   const [tripTab, setTripTab] = useState('upcoming');
+  const [proofKind, setProofKind] = useState('Aadhaar');
   const [openTrip, setOpenTrip] = useState('');
   const [changeNote, setChangeNote] = useState('');
 
@@ -85,7 +87,7 @@ export function GuestProfile() {
   }, [session]);
 
   if (!session || !profile) {
-    return <section className="section page guest-profile"><p>{error || 'Opening your profile…'}</p></section>;
+    return <section className="section page guest-profile"><div id={section}><p>{error || 'Opening your profile…'}</p></div></section>;
   }
 
   const saved = properties.filter(property => ids.includes(property.id));
@@ -99,6 +101,46 @@ export function GuestProfile() {
     setProfile(current => current ? { ...current, ...partial } : current);
   }
 
+  function fileData(file: File) {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadProof(file: File) {
+    setBusy('proof');
+    setError('');
+    setNotice('');
+    try {
+      if (file.size > 4 * 1024 * 1024) throw new Error('The ID file must be under 4 MB.');
+      const name = file.name.toLowerCase();
+      const mime = file.type || (name.endsWith('.png') ? 'image/png' : name.endsWith('.webp') ? 'image/webp' : name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+      const result = await accountAPI('/documents', { kind: proofKind, fileName: file.name, mime, data: await fileData(file) });
+      setProfile(current => current ? { ...current, idProofs: result.proofs } : current);
+      setNotice('Your ID proof is saved. The hotel can use it when you arrive.');
+    } catch (reason: any) {
+      setError(reason.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function removeProof(id: string) {
+    setBusy('proof');
+    setError('');
+    try {
+      const result = await accountAPI(`/documents/${id}`, undefined, 'DELETE');
+      setProfile(current => current ? { ...current, idProofs: result.proofs } : current);
+    } catch (reason: any) {
+      setError(reason.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function saveProfile(event: FormEvent) {
     event.preventDefault();
     setBusy('profile');
@@ -107,7 +149,7 @@ export function GuestProfile() {
     try {
       const result = await accountAPI('/profile', {
         name: profile.name, gender: profile.gender, birthday: profile.birthday, nationality: profile.nationality,
-        maritalStatus: profile.maritalStatus, address: profile.address, documents: profile.documents, travellers: profile.travellers
+        maritalStatus: profile.maritalStatus, address: profile.address, documents: (profile.documents || []), travellers: (profile.travellers || [])
       }, 'PUT');
       setProfile(result.profile);
       if (result.token) setGuestToken(result.token);
@@ -194,7 +236,7 @@ export function GuestProfile() {
           {error && <p className="signin-alert" role="alert">{error}</p>}
           {notice && <p className="profile-notice" role="status">{notice}</p>}
           {section === 'profile' && (
-            <div className="profile-stack">
+            <div className="profile-stack" id="profile">
             <form className="profile-stack" onSubmit={saveProfile}>
               <article>
                 <h1>My Profile</h1>
@@ -217,29 +259,40 @@ export function GuestProfile() {
               </article>
               <article>
                 <h2>Traveller details</h2>
-                {profile.travellers.map((traveller, index) => (
+                {(profile.travellers || []).map((traveller, index) => (
                   <div className="profile-grid" key={index}>
-                    <label>Name<input value={traveller.name} onChange={event => update({ travellers: profile.travellers.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item) })} /></label>
-                    <label>Relationship<input value={traveller.relationship} onChange={event => update({ travellers: profile.travellers.map((item, itemIndex) => itemIndex === index ? { ...item, relationship: event.target.value } : item) })} /></label>
-                    <label>Gender<select value={traveller.gender} onChange={event => update({ travellers: profile.travellers.map((item, itemIndex) => itemIndex === index ? { ...item, gender: event.target.value } : item) })}><option value="">Select</option><option>Male</option><option>Female</option><option>Other</option></select></label>
-                    <label>Birthday<input type="date" value={traveller.birthday} onChange={event => update({ travellers: profile.travellers.map((item, itemIndex) => itemIndex === index ? { ...item, birthday: event.target.value } : item) })} /></label>
-                    <button className="text-link" type="button" onClick={() => update({ travellers: profile.travellers.filter((_, itemIndex) => itemIndex !== index) })}>Remove traveller</button>
+                    <label>Name<input value={traveller.name} onChange={event => update({ travellers: (profile.travellers || []).map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item) })} /></label>
+                    <label>Relationship<input value={traveller.relationship} onChange={event => update({ travellers: (profile.travellers || []).map((item, itemIndex) => itemIndex === index ? { ...item, relationship: event.target.value } : item) })} /></label>
+                    <label>Gender<select value={traveller.gender} onChange={event => update({ travellers: (profile.travellers || []).map((item, itemIndex) => itemIndex === index ? { ...item, gender: event.target.value } : item) })}><option value="">Select</option><option>Male</option><option>Female</option><option>Other</option></select></label>
+                    <label>Birthday<input type="date" value={traveller.birthday} onChange={event => update({ travellers: (profile.travellers || []).map((item, itemIndex) => itemIndex === index ? { ...item, birthday: event.target.value } : item) })} /></label>
+                    <button className="text-link" type="button" onClick={() => update({ travellers: (profile.travellers || []).filter((_, itemIndex) => itemIndex !== index) })}>Remove traveller</button>
                   </div>
                 ))}
-                <button className="text-link" type="button" onClick={() => update({ travellers: [...profile.travellers, { name: '', gender: '', birthday: '', relationship: '', documentKind: '', documentNumber: '' }] })}>Add a traveller</button>
+                <button className="text-link" type="button" onClick={() => update({ travellers: [...(profile.travellers || []), { name: '', gender: '', birthday: '', relationship: '', documentKind: '', documentNumber: '' }] })}>Add a traveller</button>
               </article>
               <article>
                 <h2>Documents</h2>
-                {profile.documents.map((document, index) => (
+                {(profile.documents || []).map((document, index) => (
                   <div className="profile-grid" key={index}>
-                    <label>Document<select value={document.kind} onChange={event => update({ documents: profile.documents.map((item, itemIndex) => itemIndex === index ? { ...item, kind: event.target.value } : item) })}>{documentKinds.map(kind => <option key={kind}>{kind}</option>)}</select></label>
-                    <label>Number<input value={document.number} onChange={event => update({ documents: profile.documents.map((item, itemIndex) => itemIndex === index ? { ...item, number: event.target.value } : item) })} /></label>
-                    <label>Name on document<input value={document.nameOnDocument} onChange={event => update({ documents: profile.documents.map((item, itemIndex) => itemIndex === index ? { ...item, nameOnDocument: event.target.value } : item) })} /></label>
+                    <label>Document<select value={document.kind} onChange={event => update({ documents: (profile.documents || []).map((item, itemIndex) => itemIndex === index ? { ...item, kind: event.target.value } : item) })}>{documentKinds.map(kind => <option key={kind}>{kind}</option>)}</select></label>
+                    <label>Number<input value={document.number} onChange={event => update({ documents: (profile.documents || []).map((item, itemIndex) => itemIndex === index ? { ...item, number: event.target.value } : item) })} /></label>
+                    <label>Name on document<input value={document.nameOnDocument} onChange={event => update({ documents: (profile.documents || []).map((item, itemIndex) => itemIndex === index ? { ...item, nameOnDocument: event.target.value } : item) })} /></label>
                     <span className="profile-file"><ShieldCheck size={16} /> {document.status || 'On file'}</span>
-                    <button className="text-link" type="button" onClick={() => update({ documents: profile.documents.filter((_, itemIndex) => itemIndex !== index) })}>Remove document</button>
+                    <button className="text-link" type="button" onClick={() => update({ documents: (profile.documents || []).filter((_, itemIndex) => itemIndex !== index) })}>Remove document</button>
                   </div>
                 ))}
-                <button className="text-link" type="button" onClick={() => update({ documents: [...profile.documents, { kind: 'Passport', number: '', nameOnDocument: profile.name, status: 'On file' }] })}>Add a document</button>
+                <button className="text-link" type="button" onClick={() => update({ documents: [...(profile.documents || []), { kind: 'Passport', number: '', nameOnDocument: profile.name, status: 'On file' }] })}>Add a document</button>
+                <div className="profile-grid">
+                  <label>ID file<select value={proofKind} onChange={event => setProofKind(event.target.value)}>{documentKinds.map(kind => <option key={kind}>{kind}</option>)}</select></label>
+                  <label>Photo or PDF<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" disabled={busy === 'proof'} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) uploadProof(file); }} /></label>
+                </div>
+                <p>Upload Aadhaar, PAN, or another ID. A file on your profile is the ID the hotel uses at arrival.</p>
+                {(profile.idProofs || []).map(proof => (
+                  <p key={proof.id}>
+                    <button className="text-link" type="button" onClick={() => openAccountFile(`/documents/${proof.id}`)}>{proof.kind} · {proof.fileName}</button>
+                    {proof.source !== 'hotel' && <button className="text-link" type="button" onClick={() => removeProof(proof.id)}>Remove</button>}
+                  </p>
+                ))}
               </article>
               <button className="button" disabled={busy === 'profile'}>{busy === 'profile' ? 'Saving…' : 'Save profile'}</button>
             </form>
@@ -254,7 +307,7 @@ export function GuestProfile() {
             </div>
           )}
           {section === 'wishlist' && (
-            <div className="profile-stack">
+            <div className="profile-stack" id="wishlist">
               <article>
                 <h1>Wishlist</h1>
                 <p>Stays you have saved. Share the list when you are planning together. Saving a stay does not reserve the room.</p>
@@ -277,7 +330,7 @@ export function GuestProfile() {
             </div>
           )}
           {section === 'trips' && (
-            <div className="profile-stack">
+            <div className="profile-stack" id="trips">
               <article>
                 <h1>My Trips</h1>
                 <div className="profile-tabs">

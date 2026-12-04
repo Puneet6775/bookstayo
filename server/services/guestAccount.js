@@ -8,6 +8,7 @@ import { fail } from './localInventory.js';
 import { sendGenericEmail } from './emailService.js';
 import { sendMobileOtp } from './msg91.js';
 import { findBookingByReference, publicBookingId } from './bookingCode.js';
+import { guestProofFile, listProofViews, removeGuestProof, saveGuestProof } from './idProof.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE_MS = 10 * 60 * 1000;
@@ -248,7 +249,7 @@ export async function loginAccount(body) {
 
 const GENDERS = ['', 'Male', 'Female', 'Other'];
 const MARITAL = ['', 'Single', 'Married'];
-const DOCUMENT_KINDS = ['Passport', 'Aadhaar', 'Driving licence', 'Voter ID'];
+const DOCUMENT_KINDS = ['Passport', 'Aadhaar', 'PAN', 'Driving licence', 'Voter ID', 'Other'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function optionalDate(value, label) {
@@ -360,15 +361,36 @@ async function verifiedAccount(guestId) {
   return account;
 }
 
+async function profileWithProofs(account) {
+  const profile = publicProfile(account);
+  profile.idProofs = await listProofViews(account._id);
+  return profile;
+}
+
 export async function getProfile(guestId) {
-  return publicProfile(await verifiedAccount(guestId));
+  return profileWithProofs(await verifiedAccount(guestId));
 }
 
 export async function saveProfile(guestId, body) {
   const account = await verifiedAccount(guestId);
   Object.assign(account, profilePatch(body));
   await account.save();
-  return { profile: publicProfile(account), token: tokenFor(account) };
+  return { profile: await profileWithProofs(account), token: tokenFor(account) };
+}
+
+export async function addGuestIdProof(guestId, body) {
+  const account = await verifiedAccount(guestId);
+  return saveGuestProof(account, body);
+}
+
+export async function deleteGuestIdProof(guestId, proofId) {
+  const account = await verifiedAccount(guestId);
+  return { proofs: await removeGuestProof(account._id, proofId) };
+}
+
+export async function openGuestIdProof(guestId, proofId) {
+  const account = await verifiedAccount(guestId);
+  return guestProofFile(account._id, proofId);
 }
 
 export async function changePassword(guestId, body) {
@@ -459,7 +481,7 @@ export function guestFromToken(header = '') {
   if (!token) throw fail('Sign in to see your bookings.', 401);
   try {
     const decoded = jwt.verify(token, ENV.JWT_SECRET);
-    if (decoded?.kind !== 'guest' || !decoded.id) throw fail('Sign in to see your bookings.', 401);
+    if (decoded?.kind !== 'guest' || !/^[a-f\d]{24}$/i.test(String(decoded.id || ''))) throw fail('Sign in to see your bookings.', 401);
     return decoded;
   } catch (error) {
     if (error.statusCode) throw error;

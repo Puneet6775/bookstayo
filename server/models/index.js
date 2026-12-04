@@ -576,6 +576,19 @@ export const Hotel = mongoose.model('Hotel', HotelSchema);
 export const Room = mongoose.model('Room', RoomSchema);
 export const Booking = mongoose.model('Booking', BookingSchema);
 export const Guest = mongoose.model('Guest', GuestSchema);
+const IdProofSchema = new mongoose.Schema({
+  id: { type: String, required: true, unique: true },
+  kind: { type: String, required: true },
+  fileName: { type: String, default: '' },
+  mime: { type: String, default: '' },
+  size: { type: Number, default: 0 },
+  data: { type: Buffer, required: true },
+  accountId: { type: String, default: '', index: true },
+  guestId: { type: String, default: '', index: true },
+  bookingId: { type: String, default: '' },
+  uploadedBy: { type: String, default: 'guest' }
+}, { timestamps: true });
+export const IdProof = mongoose.model('IdProof', IdProofSchema);
 export const Lead = mongoose.model('Lead', LeadSchema);
 export const Invoice = mongoose.model('Invoice', InvoiceSchema);
 export const Task = mongoose.model('Task', TaskSchema);

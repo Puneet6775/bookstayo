@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { bookingsForGuest, cancelGuestBooking, changePassword, getProfile, guestFromToken, loginAccount, registerAccount, requestGuestChange, requestLoginOtp, resendCode, saveProfile, verifyAccount } from '../services/guestAccount.js';
+import { addGuestIdProof, bookingsForGuest, cancelGuestBooking, changePassword, deleteGuestIdProof, getProfile, guestFromToken, loginAccount, openGuestIdProof, registerAccount, requestGuestChange, requestLoginOtp, resendCode, saveProfile, verifyAccount } from '../services/guestAccount.js';
 
 const router = Router();
 
@@ -42,10 +42,36 @@ router.get('/profile', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.put('/profile', async (req, res, next) => {
+async function writeProfile(req, res, next) {
   try {
     const guest = guestFromToken(req.headers.authorization);
     res.json(await saveProfile(guest.id, req.body));
+  } catch (error) { next(error); }
+}
+
+router.put('/profile', writeProfile);
+router.post('/profile', writeProfile);
+
+router.post('/documents', async (req, res, next) => {
+  try {
+    const guest = guestFromToken(req.headers.authorization);
+    res.status(201).json(await addGuestIdProof(guest.id, req.body));
+  } catch (error) { next(error); }
+});
+
+router.delete('/documents/:id', async (req, res, next) => {
+  try {
+    const guest = guestFromToken(req.headers.authorization);
+    res.json(await deleteGuestIdProof(guest.id, req.params.id));
+  } catch (error) { next(error); }
+});
+
+router.get('/documents/:id', async (req, res, next) => {
+  try {
+    const guest = guestFromToken(req.headers.authorization);
+    const proof = await openGuestIdProof(guest.id, req.params.id);
+    const name = String(proof.fileName || 'id-proof').replace(/["\r\n]/g, '');
+    res.set('Cache-Control', 'private, no-store').set('Content-Type', proof.mime).set('Content-Disposition', `inline; filename="${name}"`).send(proof.data);
   } catch (error) { next(error); }
 });
 

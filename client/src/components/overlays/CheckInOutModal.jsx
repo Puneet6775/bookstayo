@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
-import { Key, CheckCircle, LogOut, CreditCard, ShieldCheck, User } from 'lucide-react';
+import { Key, CheckCircle, LogOut, CreditCard, User } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { ContactActions } from '../common/ContactActions';
 import { initiateRazorpayPayment } from '../../utils/razorpay';
 import { showToast } from '../common/Toast';
+import { IdProofPanel } from './IdProofPanel';
 
 export function CheckInOutModal({
   isOpen,
@@ -18,27 +19,36 @@ export function CheckInOutModal({
   onLogPayment
 }) {
   const [keyCardEncoded, setKeyCardEncoded] = useState(false);
-  const [idVerified, setIdVerified] = useState(true);
+  const [deskMode, setDeskMode] = useState('check-in');
+  const [justCheckedIn, setJustCheckedIn] = useState(false);
   const [collectAmount, setCollectAmount] = useState(booking?.balance || 0);
   const [paymentMode, setPaymentMode] = useState('Credit Card');
   const [loading, setLoading] = useState(false);
   const [payingRazorpay, setPayingRazorpay] = useState(false);
   const [razorpayDone, setRazorpayDone] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setJustCheckedIn(false);
+    setKeyCardEncoded(false);
+    setRazorpayDone(false);
+    setDeskMode(!booking || booking.status === 'EXPECTED' ? 'check-in' : 'check-out');
+  }, [isOpen, booking?.id]);
+
   if (!isOpen) return null;
 
-  const isCheckInMode = booking ? booking.status === 'EXPECTED' : true;
+  const isCheckInMode = deskMode === 'check-in';
+  const arrived = justCheckedIn || booking?.status === 'CHECKED IN' || booking?.status === 'CHECKED OUT' || (booking?.stayLog || []).some((entry) => entry.action === 'check-in');
 
   const handleCheckInSubmit = async () => {
     setLoading(true);
     try {
-      if (onConfirmCheckIn) {
-        await onConfirmCheckIn(booking);
-      }
+      if (onConfirmCheckIn) await onConfirmCheckIn(booking);
+      setJustCheckedIn(true);
       confetti({ particleCount: 60, spread: 50, origin: { y: 0.6 } });
-      onClose();
+      showToast.success('Check-in recorded. Upload the ID shown at the desk, or use the ID already on the guest profile.');
     } catch (err) {
-      console.error(err);
+      showToast.error(err.message || 'Check-in could not be recorded.');
     } finally {
       setLoading(false);
     }
@@ -88,7 +98,7 @@ export function CheckInOutModal({
                 </div>
               </div>
             </div>
-            <Badge variant={booking.status}>{booking.status}</Badge>
+            <Badge variant={justCheckedIn ? 'CHECKED IN' : booking.status}>{justCheckedIn ? 'CHECKED IN' : booking.status}</Badge>
           </div>
         )}
         {booking && (booking.phone || booking.email) && (
@@ -109,15 +119,8 @@ export function CheckInOutModal({
         {isCheckInMode ? (
           /* Check-In Steps */
           <div className="space-y-4">
-            <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  Government ID Verification
-                </div>
-                <Badge variant="CLEAN">Aadhaar / Passport OK</Badge>
-              </div>
-              <p className="text-xs text-emerald-700">Digital verification completed for {booking?.guest || 'Guest'}.</p>
+            <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl">
+              {booking?.id && <IdProofPanel bookingId={booking.id} arrived={arrived} />}
             </div>
 
             {/* Room Key Assignment */}
@@ -202,14 +205,16 @@ export function CheckInOutModal({
             )}
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button
-                variant="primary"
-                disabled={loading}
-                onClick={handleCheckInSubmit}
-              >
-                {loading ? 'Checking in...' : 'Complete Check-In & Issue Key'}
-              </Button>
+              <Button variant="outline" onClick={onClose}>{justCheckedIn ? 'Close desk' : 'Cancel'}</Button>
+              {!justCheckedIn && (
+                <Button
+                  variant="primary"
+                  disabled={loading}
+                  onClick={handleCheckInSubmit}
+                >
+                  {loading ? 'Checking in...' : 'Complete Check-In & Issue Key'}
+                </Button>
+              )}
             </div>
           </div>
         ) : (

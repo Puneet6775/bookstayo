@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { Tabs } from '../components/common/Tabs';
 import { Modal } from '../components/common/Modal';
 import { Search, Phone, Mail, Award, User, ShieldCheck, Calendar, Sparkles, X } from 'lucide-react';
 import { ContactActions } from '../components/common/ContactActions';
+import { api } from '../api/client';
+import { showToast } from '../components/common/Toast';
 
 export function GuestsPage({
   guests = [],
@@ -14,6 +16,19 @@ export function GuestsPage({
   const [filterTier, setFilterTier] = useState('ALL');
   const [search, setSearch] = useState('');
   const [activeGuestModal, setActiveGuestModal] = useState(null);
+  const [guestProofs, setGuestProofs] = useState([]);
+  const [guestDocuments, setGuestDocuments] = useState([]);
+
+  useEffect(() => {
+    if (!activeGuestModal?.id) { setGuestProofs([]); setGuestDocuments([]); return; }
+    let cancel = false;
+    api.guestIdProofs(activeGuestModal.id).then((result) => {
+      if (cancel) return;
+      setGuestProofs(result.proofs || []);
+      setGuestDocuments(result.documents || []);
+    }).catch(() => { if (!cancel) { setGuestProofs([]); setGuestDocuments([]); } });
+    return () => { cancel = true; };
+  }, [activeGuestModal?.id]);
 
   const tiers = [
     { id: 'ALL', label: 'All Guests', count: guests.length },
@@ -237,9 +252,31 @@ export function GuestsPage({
                 </div>
               </div>
               <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-100 text-slate-600">
-                {activeGuestModal.idDoc ? 'ON FILE' : 'NOT ON FILE'}
+                {guestProofs.length || guestDocuments.length || activeGuestModal.idDoc ? 'ON FILE' : 'NOT ON FILE'}
               </span>
             </div>
+            {guestDocuments.length > 0 && (
+              <ul className="space-y-1 px-1">
+                {guestDocuments.map((document) => (
+                  <li key={`${document.kind}-${document.number}`} className="text-sm text-slate-800">
+                    <span className="font-semibold">{document.kind}</span> · {document.number}
+                    <span className="text-[11px] text-slate-500"> · On the guest profile</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {guestProofs.length > 0 && (
+              <ul className="space-y-1 px-1">
+                {guestProofs.map((proof) => (
+                  <li key={proof.id}>
+                    <button type="button" className="text-sm font-semibold text-lime-700" onClick={() => api.openIdProof(proof.id).catch((error) => showToast.error(error.message))}>
+                      {proof.kind} · {proof.fileName}
+                    </button>
+                    <span className="text-[11px] text-slate-500"> · {proof.source === 'profile' ? 'From the guest profile' : 'Uploaded at the hotel'}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             {/* Contact Details */}
             <div className="space-y-2 p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs">

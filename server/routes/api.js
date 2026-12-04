@@ -33,7 +33,7 @@ import {
   fetchPaymentDetails
 } from '../services/razorpayService.js';
 import { buildLeadHistoryEntry } from '../services/leadHistory.js';
-import { createBookingRecord } from '../services/bookingCode.js';
+import { createBookingRecord, findBookingByReference } from '../services/bookingCode.js';
 import { buildLeadAccessQuery } from '../services/leadAccess.js';
 import {
   sendBookingConfirmationEmail,
@@ -43,9 +43,10 @@ import {
   sendGenericEmail,
   resolveSmtpConfig
 } from '../services/emailService.js';
-import { buildInvoicePdf } from '../../client/src/utils/bookingDocument.js';
+import { buildInvoicePdf, invoiceFileName } from '../../client/src/utils/bookingDocument.js';
 import { canTextCancellation, textGuest } from '../services/msg91.js';
 import { applyStayRecord } from '../services/stayLog.js';
+import { inHotelScope, proofForHotel, proofsForBooking, proofsForGuest, saveHotelProof } from '../services/idProof.js';
 import { defaultWebsite } from '../../shared/websiteDefaults.mjs';
 import {
   publicAdmin,
@@ -487,6 +488,55 @@ router.get('/bookings/:id', requireAuth, requirePermission('bookings.view'), asy
   }
 });
 
+function bookingInReach(req, booking) {
+  return isSuperadminRole(req.admin.role) || inHotelScope(booking.hotelId, resolveHotelScope(req));
+}
+
+function sendIdFile(res, proof) {
+  const name = String(proof.fileName || 'id-proof').replace(/["\r\n]/g, '');
+  res.set('Cache-Control', 'private, no-store').set('Content-Type', proof.mime).set('Content-Disposition', `inline; filename="${name}"`).send(proof.data);
+}
+
+async function bookingForIdProof(req) {
+  const booking = await findBookingByReference(req.params.id);
+  if (!booking) return null;
+  if (!bookingInReach(req, booking)) {
+    const error = new Error('Access denied: Booking belongs to a different hotel property');
+    error.statusCode = 403;
+    throw error;
+  }
+  return booking;
+}
+
+router.get('/bookings/:id/id-proofs', requireAuth, requirePermission('bookings.view'), async (req, res) => {
+  try {
+    const booking = await bookingForIdProof(req);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    res.set('Cache-Control', 'no-store').json(await proofsForBooking(booking));
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.statusCode ? err.message : 'Internal Server Error' });
+  }
+});
+
+router.post('/bookings/:id/id-proofs', requireAuth, requirePermission('bookings.edit'), async (req, res) => {
+  try {
+    const booking = await bookingForIdProof(req);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    res.status(201).json(await saveHotelProof(booking, req.body, req.admin.name));
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.statusCode ? err.message : 'Internal Server Error' });
+  }
+});
+
+router.get('/id-proofs/:id', requireAuth, requirePermission('bookings.view'), async (req, res) => {
+  try {
+    const scope = isSuperadminRole(req.admin.role) ? null : resolveHotelScope(req);
+    sendIdFile(res, await proofForHotel(req.params.id, scope));
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.statusCode ? err.message : 'Internal Server Error' });
+  }
+});
+
 router.post('/bookings/:id/send-email', requireAuth, requirePermission('bookings.view'), async (req, res) => {
   try {
     const isSuper = isSuperadminRole(req.admin.role);
@@ -535,8 +585,8 @@ router.post('/bookings/:id/send-email', requireAuth, requirePermission('bookings
       customEmail: recipient,
       customConfig: mailConfig,
       attachments: [{
-        filename: `BookStayo-${booking.code || booking.id}.pdf`,
-        content: Buffer.from(buildInvoicePdf(bookingForMail, invoice, { phone: hotelPhone })),
+        filename: invoiceFileName(bookingForMail),
+        content: Buffer.from(buildInvoicePdf(bookingForMail, invoice, { phone: hotelPhone, address: hotel?.address, email: hotelEmail, gstin: hotel?.gstin })),
         contentType: 'application/pdf'
       }]
     });
@@ -2944,6 +2994,19 @@ router.put('/maintenance/:id', requireAuth, requirePermission('maintenance.edit'
 // ============================================================================
 // 8. CRM: GUESTS, LEADS & COMMUNICATIONS — Hotel Wise
 // ============================================================================
+router.get('/guests/:id/id-proofs', requireAuth, requirePermission('guests.view'), async (req, res) => {
+  try {
+    const guest = await Guest.findOne({ id: req.params.id });
+    if (!guest) return res.status(404).json({ error: 'Guest not found' });
+    if (!isSuperadminRole(req.admin.role) && !inHotelScope(guest.hotelId, resolveHotelScope(req))) {
+      return res.status(403).json({ error: 'Access denied: Guest belongs to a different hotel property' });
+    }
+    res.set('Cache-Control', 'no-store').json(await proofsForGuest(guest));
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.statusCode ? err.message : 'Internal Server Error' });
+  }
+});
+
 router.get('/guests', requireAuth, requirePermission('guests.view'), async (req, res) => {
   try {
     const scopeHotelId = resolveHotelScope(req);

@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import { showToast } from '../common/Toast';
 import { bookingFacts, formatMoney, formatStayDate } from '../../utils/bookingDocument';
 import { openBookingEmail, openBookingWhatsApp, publishedContactPhone } from '../../utils/bookingShare';
+import { IdProofPanel } from './IdProofPanel';
 
 function currentTime() {
   const now = new Date();
@@ -72,8 +73,8 @@ export function ReservationDetailModal({ isOpen, onClose, booking, hotels = [], 
   async function sendWhatsApp() {
     setSending('whatsapp');
     try {
-      await openBookingWhatsApp(detail, detail.invoice, hotel);
-      showToast.success('WhatsApp is open with the booking confirmation. Press send in that chat.');
+      const file = await openBookingWhatsApp(detail, detail.invoice, hotel);
+      showToast.success(`WhatsApp is open. The invoice is saved as ${file}. Attach that PDF in the chat, then send.`);
     } catch (error) {
       showToast.error(error.message || 'Could not prepare the WhatsApp confirmation.');
     } finally {
@@ -133,6 +134,9 @@ export function ReservationDetailModal({ isOpen, onClose, booking, hotels = [], 
             <Button size="sm" variant="outline" disabled={!canCheckOut || !checkOutTime || saving === 'check-out'} onClick={() => record('check-out', checkOutTime)}>
               {saving === 'check-out' ? 'Saving…' : 'Record check-out'}
             </Button>
+          </div>
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <IdProofPanel bookingId={detail.id} arrived={canCheckOut} />
           </div>
         </section>
 

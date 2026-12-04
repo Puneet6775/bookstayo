@@ -13,12 +13,23 @@ export function SmoothScroll({disabled}:{disabled:boolean}){
  },[]);
  useEffect(()=>{
   if(disabled||!finePointer)return;
-  const lenis=new Lenis({autoRaf:true,lerp:.12,smoothWheel:true,syncTouch:false,anchors:{offset:-145},stopInertiaOnNavigate:true,
+  const lenis=new Lenis({autoRaf:true,lerp:.12,smoothWheel:true,syncTouch:false,anchors:false,stopInertiaOnNavigate:true,
    prevent:node=>!!node.closest?.('[role="dialog"],[role="listbox"],textarea,select,.hotel-amenity-options,.lightbox-thumbnails,[data-lenis-prevent]')});
   engine.current=lenis;
+  const onAnchor=(event:MouseEvent)=>{
+   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   const node=event.target instanceof Element?event.target.closest('a[href]'):null;
+   if(!(node instanceof HTMLAnchorElement)||node.target==='_blank'||node.hasAttribute('download'))return;
+   let url:URL;try{url=new URL(node.href);}catch{return;}
+   if(url.host!==window.location.host||url.pathname!==window.location.pathname||!url.hash)return;
+   let id:string;try{id=decodeURIComponent(url.hash.slice(1));}catch{return;}
+   const target=document.getElementById(id);if(!target)return;
+   lenis.scrollTo(target,{offset:-145});
+  };
+  document.addEventListener('click',onAnchor);
   const syncLock=()=>{if(document.body.hasAttribute('data-scroll-locked')||document.body.style.overflow==='hidden')lenis.stop();else lenis.start();};
   syncLock();const locks=new MutationObserver(syncLock);locks.observe(document.body,{attributes:true,attributeFilter:['style','data-scroll-locked']});
-  return()=>{locks.disconnect();engine.current=null;lenis.destroy();};
+  return()=>{locks.disconnect();document.removeEventListener('click',onAnchor);engine.current=null;lenis.destroy();};
  },[disabled,finePointer]);
  useLayoutEffect(()=>{
   // Reset momentum as well as the native position when changing pages.

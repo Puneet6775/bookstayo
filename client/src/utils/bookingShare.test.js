@@ -13,5 +13,7 @@ test('booking actions do not open the system share sheet', () => {
   const source = readFileSync(new URL('./bookingShare.js', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /navigator\.share/);
   assert.match(source, /openWhatsApp/);
+  assert.match(source, /buildInvoicePdf/);
+  assert.match(source, /download/);
   assert.match(source, /openEmail/);
 });
