@@ -57,7 +57,7 @@ export function BillingInvoicesPage({
       return (
         inv.id.toLowerCase().includes(q) ||
         (inv.guestName || '').toLowerCase().includes(q) ||
-        (inv.bookingId || '').toLowerCase().includes(q) ||
+        (inv.bookingCode || inv.bookingId || '').toLowerCase().includes(q) ||
         (inv.hotelName || '').toLowerCase().includes(q) ||
         (inv.roomNumber || '').toLowerCase().includes(q)
       );
@@ -261,7 +261,7 @@ export function BillingInvoicesPage({
                         </span>
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-slate-600 font-mono">
-                        {inv.bookingId}
+                        {inv.bookingCode || inv.bookingId}
                       </td>
                       <td className="py-3.5 px-4 font-bold text-slate-800">
                         {inv.guestName}

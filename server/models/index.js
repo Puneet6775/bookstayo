@@ -101,6 +101,7 @@ const RoomSchema = new mongoose.Schema({
 // 3. Booking Model — Tenant & Hotel Isolated
 const BookingSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
+  code: { type: String, unique: true, sparse: true },
   guest: { type: String, required: true },
   websiteRequestKey: { type: String, unique: true, sparse: true },
   holdExpiresAt: { type: Date, default: null },
@@ -137,6 +138,8 @@ const BookingSchema = new mongoose.Schema({
   assignedStaff: { type: String, default: "Front Desk Staff" },
   emailSent: { type: Boolean, default: false },
   emailSentAt: { type: Date },
+  refundStatus: { type: String, default: '' },
+  changeRequest: { type: String, default: '' },
   stayLog: [{
     action: String,
     time: String,
@@ -600,8 +603,18 @@ const WebsiteAccountSchema = new mongoose.Schema({
   passwordHash: { type: String, required: true },
   verified: { type: Boolean, default: false },
   verifyChannel: { type: String, default: '' },
+  emailVerified: { type: Boolean, default: false },
+  phoneVerified: { type: Boolean, default: false },
   verifyCodeHash: { type: String, default: '' },
-  verifyExpires: { type: Date, default: null }
+  verifyExpires: { type: Date, default: null },
+  gender: { type: String, default: '' },
+  birthday: { type: String, default: '' },
+  nationality: { type: String, default: '' },
+  maritalStatus: { type: String, default: '' },
+  address: { type: String, default: '' },
+  documents: [{ kind: String, number: String, nameOnDocument: String }],
+  travellers: [{ name: String, gender: String, birthday: String, relationship: String, documentKind: String, documentNumber: String }],
+  wishlist: [String]
 }, { timestamps: true });
 WebsiteAccountSchema.index({ email: 1 }, { unique: true, sparse: true });
 WebsiteAccountSchema.index({ phone: 1 }, { unique: true, sparse: true });

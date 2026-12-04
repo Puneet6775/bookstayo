@@ -26,6 +26,7 @@ import {CompanyDetails} from "./CompanyDetails";
 import {AboutPage} from "./AboutPage";
 import { AssistDock } from "./Concierge";
 import { AccountModal, AccountRedirect } from "./Account";
+import { GuestProfile } from "./GuestProfile";
 import { Photo } from "./Photo";
 import { SearchForm } from "./SearchForm";
 import React, { useEffect, useState } from "react";
@@ -114,7 +115,7 @@ function App() {
             <Route path="/contact/partner-registration" element={<ContactPage partner />} />
             <Route path="/inquiry-now" element={<ContactPage />} />
             <Route path="/partner-registration" element={<ContactPage partner />} />
-            <Route path="/account" element={<AccountRedirect />} />
+            <Route path="/account" element={<GuestProfile />} />
             <Route path="/account/register" element={<AccountRedirect />} />
             <Route path="/account/verify" element={<AccountRedirect />} />
             <Route path="/bookings" element={<AccountRedirect />} />

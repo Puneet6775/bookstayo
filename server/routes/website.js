@@ -10,6 +10,7 @@ import guestAccountRouter from './guestAccount.js';
 import { partnerRegistration, partnerLeadFields } from '../services/websiteContact.js';
 import { matchesPlace, normalizeAmenity } from '../../shared/catalogue.mjs';
 import { textGuest } from '../services/msg91.js';
+import { findBookingByReference, isBookingReference, publicBookingId } from '../services/bookingCode.js';
 const router=Router();
 const run=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(error){next(error);}};
 const audit=(req,action,target,hotelId)=>AuditLog.create({id:randomUUID(),user:req.admin.name,action,target,hotelId});
@@ -67,10 +68,10 @@ router.post('/website/concierge',throttle,run(async(req,res)=>{
 }));
 router.post('/website/reservations/lookup',throttle,run(async(req,res)=>{
   const reference=String(req.body.reference||'').trim(),email=String(req.body.email||'').trim().toLowerCase();
-  if(!reference.startsWith('WEB-')||reference.length>60||email.length>254)throw fail('Enter your website reservation reference and email.');
-  const b=await Booking.findOne({id:reference,email,source:'BookStayo Website'}).lean();
+  if(!isBookingReference(reference)||email.length>254)throw fail('Enter your website reservation reference and email.');
+  const b=await findBookingByReference(reference,{email,source:'BookStayo Website'});
   if(!b)throw fail('No matching reservation was found. Check the reference and email.',404);
-  res.set('Cache-Control','no-store').json({reference:b.id,property:b.hotelName,roomType:b.roomType,rooms:b.quantity,checkin:b.checkIn,checkout:b.checkOut,
+  res.set('Cache-Control','no-store').json({reference:publicBookingId(b),property:b.hotelName,roomType:b.roomType,rooms:b.quantity,checkin:b.checkIn,checkout:b.checkOut,
     checkInTime:b.checkInTime,checkOutTime:b.checkOutTime,status:b.status,paymentStatus:b.paymentStatus,total:b.amount,amountDue:b.balance});
 }));
 router.use('/website/account', throttle, guestAccountRouter);

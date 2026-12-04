@@ -963,7 +963,7 @@ export default function App() {
     }
 
     // Check for Booking ID pattern (e.g. BK-10488, BK-10501, BK-10842)
-    const bkMatch = (title + ' ' + desc).match(/\b(BK-\d+)\b/i);
+    const bkMatch = (title + ' ' + desc).match(/\b(BK-\d+|BS\d{8,9})\b/i);
     const orderIdMatch = (title + ' ' + desc).match(/\border\s*#?(\d+)\b/i);
 
     // Check for Room pattern (e.g. Room 305, Room 402, Room 112, Room 201)
@@ -975,7 +975,7 @@ export default function App() {
 
       const allBk = bookings.length > 0 ? bookings : (currentSummary.todaysBookings || []);
       const found = allBk.find(b =>
-        (targetBkId && b.id?.toUpperCase() === targetBkId) ||
+        (targetBkId && (b.id?.toUpperCase() === targetBkId || b.code?.toUpperCase() === targetBkId)) ||
         (targetOrderId && String(b.orderId) === String(targetOrderId))
       );
 

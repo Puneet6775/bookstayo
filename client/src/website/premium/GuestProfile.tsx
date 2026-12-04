@@ -1,0 +1,327 @@
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { BadgeCheck, Heart, Luggage, Share2, ShieldCheck, UserRound } from 'lucide-react';
+import { dateLabel, money } from '../api';
+import { accountAPI, closeAccount, guestSession, openAccount, setGuestToken, subscribeGuest } from '../accountSession';
+import { usePremium } from './CRMContext';
+import { Photo } from './Photo';
+import { useSavedStays } from './SavedStays';
+import type { Property } from './data';
+
+type DocumentRow = { kind: string; number: string; nameOnDocument: string; status?: string };
+type Traveller = { name: string; gender: string; birthday: string; relationship: string; documentKind: string; documentNumber: string };
+type Profile = {
+  name: string; email: string; phone: string; emailVerified: boolean; phoneVerified: boolean;
+  gender: string; birthday: string; nationality: string; maritalStatus: string; address: string;
+  documents: DocumentRow[]; travellers: Traveller[]; wishlist: string[];
+};
+type Trip = {
+  reference: string; property: string; roomType: string; roomNumber: string; rooms: number;
+  checkin: string; checkout: string; checkInTime: string; checkOutTime: string; nights: number;
+  status: string; paymentStatus: string; total: number; paid: number; amountDue: number;
+  refundStatus: string; changeRequest: string;
+};
+
+const sections = [
+  { id: 'profile', title: 'My Profile', text: 'Manage your profile, traveller details, login details and password', icon: UserRound },
+  { id: 'wishlist', title: 'Wishlist', text: 'Save your favorite hotels and homestays. Share with loved ones and plan your trip together.', icon: Heart },
+  { id: 'trips', title: 'My Trips', text: 'See booking details, print the voucher, cancel a booking, request a change, and check refund status.', icon: Luggage }
+];
+const documentKinds = ['Passport', 'Aadhaar', 'Driving licence', 'Voter ID'];
+
+function sectionFrom(hash: string) {
+  const id = hash.replace('#', '');
+  return sections.some(item => item.id === id) ? id : 'profile';
+}
+
+function refundLine(trip: Trip) {
+  if (trip.refundStatus) return `Refund status: ${trip.refundStatus}.`;
+  if (trip.status === 'CANCELLED') return 'Cancelled. Nothing further is due.';
+  if (trip.paymentStatus === 'PAID') return 'Paid in full. No refund is due.';
+  if (trip.paymentStatus === 'PARTIAL') return `Part paid. Balance ${money(trip.amountDue)}.`;
+  if (trip.paymentStatus === 'PENDING') return 'Payment is still pending.';
+  return trip.paymentStatus || 'Payment recorded.';
+}
+
+function printVoucher(trip: Trip) {
+  const page = window.open('', '_blank', 'noopener,noreferrer');
+  if (!page) return;
+  const row = (label: string, value: string) => `<tr><td>${label}</td><td>${value}</td></tr>`;
+  page.document.write(`<!doctype html><title>BookStayo ${trip.reference}</title><style>body{font:16px Georgia,serif;color:#1f3d2b;margin:40px}table{border-collapse:collapse;width:100%}td{padding:8px 0;border-bottom:1px solid #e4eadc}td:first-child{color:#657562;width:180px}</style><body><p>BookStayo</p><h1>${trip.property}</h1><table>${row('Booking', trip.reference)}${row('Room', [trip.roomNumber, trip.roomType].filter(Boolean).join(' · '))}${row('Check-in', `${dateLabel(trip.checkin)} at ${trip.checkInTime}`)}${row('Check-out', `${dateLabel(trip.checkout)} at ${trip.checkOutTime}`)}${row('Total', money(trip.total))}${row('Payment', trip.paymentStatus)}</table><p>Show this voucher at the property.</p></body>`);
+  page.document.close();
+  page.focus();
+  page.print();
+}
+
+export function GuestProfile() {
+  const session = useSyncExternalStore(subscribeGuest, guestSession, () => null);
+  const navigate = useNavigate();
+  const { hash } = useLocation();
+  const section = sectionFrom(hash);
+  const { properties } = usePremium() as { properties: Property[] };
+  const { ids, toggle } = useSavedStays();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [trips, setTrips] = useState<Trip[] | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState('');
+  const [tripTab, setTripTab] = useState('upcoming');
+  const [openTrip, setOpenTrip] = useState('');
+  const [changeNote, setChangeNote] = useState('');
+
+  useEffect(() => {
+    if (!session) {
+      openAccount('signin');
+      navigate('/', { replace: true });
+    }
+  }, [session, navigate]);
+
+  useEffect(() => {
+    if (!session) return;
+    let gone = false;
+    accountAPI('/profile').then(result => { if (!gone) setProfile(result.profile); }).catch((reason: any) => { if (!gone) setError(reason.message); });
+    accountAPI('/bookings').then(result => { if (!gone) setTrips(result.bookings || []); }).catch(() => { if (!gone) setTrips([]); });
+    return () => { gone = true; };
+  }, [session]);
+
+  if (!session || !profile) {
+    return <section className="section page guest-profile"><p>{error || 'Opening your profile…'}</p></section>;
+  }
+
+  const saved = properties.filter(property => ids.includes(property.id));
+  const grouped = {
+    upcoming: (trips || []).filter(trip => trip.status === 'EXPECTED' || trip.status === 'CHECKED IN'),
+    completed: (trips || []).filter(trip => trip.status === 'CHECKED OUT'),
+    cancelled: (trips || []).filter(trip => trip.status === 'CANCELLED' || trip.status === 'NO SHOW')
+  };
+
+  function update(partial: Partial<Profile>) {
+    setProfile(current => current ? { ...current, ...partial } : current);
+  }
+
+  async function saveProfile(event: FormEvent) {
+    event.preventDefault();
+    setBusy('profile');
+    setError('');
+    setNotice('');
+    try {
+      const result = await accountAPI('/profile', {
+        name: profile.name, gender: profile.gender, birthday: profile.birthday, nationality: profile.nationality,
+        maritalStatus: profile.maritalStatus, address: profile.address, documents: profile.documents, travellers: profile.travellers
+      }, 'PUT');
+      setProfile(result.profile);
+      if (result.token) setGuestToken(result.token);
+      setNotice('Your profile is saved.');
+    } catch (reason: any) {
+      setError(reason.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function savePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy('password');
+    setError('');
+    setNotice('');
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      await accountAPI('/password', { current: fields.current, next: fields.next });
+      event.currentTarget.reset();
+      setNotice('Your password is updated.');
+    } catch (reason: any) {
+      setError(reason.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function shareWishlist() {
+    const text = saved.map(property => `${property.name} — ${window.location.origin}/stays/${property.id}`).join('\n');
+    const message = text || 'My BookStayo wishlist is still empty.';
+    if (navigator.share) {
+      try { await navigator.share({ title: 'BookStayo wishlist', text: message }); return; } catch { /* The guest closed the share sheet. */ }
+    }
+    try { await navigator.clipboard.writeText(message); setNotice('Wishlist copied. Send it to the people you are travelling with.'); } catch { setError('The wishlist could not be copied from this browser.'); }
+  }
+
+  async function cancelTrip(reference: string) {
+    setBusy(reference);
+    setError('');
+    try {
+      const result = await accountAPI(`/bookings/${reference}/cancel`, {});
+      setTrips(current => (current || []).map(trip => trip.reference === reference ? result.booking : trip));
+      setTripTab('cancelled');
+      setNotice('The booking is cancelled. A paid stay shows the refund as requested until the hotel confirms it.');
+    } catch (reason: any) {
+      setError(reason.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function sendChange(reference: string) {
+    setBusy(reference);
+    setError('');
+    try {
+      const result = await accountAPI(`/bookings/${reference}/change`, { note: changeNote });
+      setTrips(current => (current || []).map(trip => trip.reference === reference ? result.booking : trip));
+      setNotice('Your change request is with the property.');
+    } catch (reason: any) {
+      setError(reason.message);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  return (
+    <section className="section page guest-profile">
+      <div className="profile-layout">
+        <aside className="profile-menu">
+          <p>You are viewing your personal profile</p>
+          <strong>{profile.email || profile.phone}</strong>
+          <nav>
+            {sections.map(item => (
+              <button key={item.id} type="button" className={section === item.id ? 'selected' : ''} onClick={() => navigate(`/account#${item.id}`)}>
+                <item.icon size={22} />
+                <span><b>{item.title}</b><small>{item.text}</small></span>
+              </button>
+            ))}
+          </nav>
+          <button className="text-link" type="button" onClick={() => { setGuestToken(''); closeAccount(); navigate('/'); }}>Sign out</button>
+        </aside>
+        <div className="profile-main">
+          {error && <p className="signin-alert" role="alert">{error}</p>}
+          {notice && <p className="profile-notice" role="status">{notice}</p>}
+          {section === 'profile' && (
+            <div className="profile-stack">
+            <form className="profile-stack" onSubmit={saveProfile}>
+              <article>
+                <h1>My Profile</h1>
+                <p>These details travel with your bookings. Email and phone show Verified after the sign-in code is confirmed. An identity document you add is kept on file. BookStayo does not mark that document verified.</p>
+                <div className="profile-grid">
+                  <label>Full name<input value={profile.name} onChange={event => update({ name: event.target.value })} required minLength={2} /></label>
+                  <label>Gender<select value={profile.gender} onChange={event => update({ gender: event.target.value })}><option value="">Select</option><option>Male</option><option>Female</option><option>Other</option></select></label>
+                  <label>Birthday<input type="date" value={profile.birthday} onChange={event => update({ birthday: event.target.value })} /></label>
+                  <label>Nationality<input value={profile.nationality} onChange={event => update({ nationality: event.target.value })} placeholder="India" /></label>
+                  <label>Marital status<select value={profile.maritalStatus} onChange={event => update({ maritalStatus: event.target.value })}><option value="">Select</option><option>Single</option><option>Married</option></select></label>
+                  <label className="profile-wide">Address<textarea value={profile.address} onChange={event => update({ address: event.target.value })} rows={2} /></label>
+                </div>
+              </article>
+              <article>
+                <h2>Login details</h2>
+                <div className="profile-contact">
+                  <span>Email <b>{profile.email || 'Not added'}</b> {profile.emailVerified && <em><BadgeCheck size={14} /> Verified</em>}</span>
+                  <span>Phone <b>{profile.phone || 'Not added'}</b> {profile.phoneVerified && <em><BadgeCheck size={14} /> Verified</em>}</span>
+                </div>
+              </article>
+              <article>
+                <h2>Traveller details</h2>
+                {profile.travellers.map((traveller, index) => (
+                  <div className="profile-grid" key={index}>
+                    <label>Name<input value={traveller.name} onChange={event => update({ travellers: profile.travellers.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item) })} /></label>
+                    <label>Relationship<input value={traveller.relationship} onChange={event => update({ travellers: profile.travellers.map((item, itemIndex) => itemIndex === index ? { ...item, relationship: event.target.value } : item) })} /></label>
+                    <label>Gender<select value={traveller.gender} onChange={event => update({ travellers: profile.travellers.map((item, itemIndex) => itemIndex === index ? { ...item, gender: event.target.value } : item) })}><option value="">Select</option><option>Male</option><option>Female</option><option>Other</option></select></label>
+                    <label>Birthday<input type="date" value={traveller.birthday} onChange={event => update({ travellers: profile.travellers.map((item, itemIndex) => itemIndex === index ? { ...item, birthday: event.target.value } : item) })} /></label>
+                    <button className="text-link" type="button" onClick={() => update({ travellers: profile.travellers.filter((_, itemIndex) => itemIndex !== index) })}>Remove traveller</button>
+                  </div>
+                ))}
+                <button className="text-link" type="button" onClick={() => update({ travellers: [...profile.travellers, { name: '', gender: '', birthday: '', relationship: '', documentKind: '', documentNumber: '' }] })}>Add a traveller</button>
+              </article>
+              <article>
+                <h2>Documents</h2>
+                {profile.documents.map((document, index) => (
+                  <div className="profile-grid" key={index}>
+                    <label>Document<select value={document.kind} onChange={event => update({ documents: profile.documents.map((item, itemIndex) => itemIndex === index ? { ...item, kind: event.target.value } : item) })}>{documentKinds.map(kind => <option key={kind}>{kind}</option>)}</select></label>
+                    <label>Number<input value={document.number} onChange={event => update({ documents: profile.documents.map((item, itemIndex) => itemIndex === index ? { ...item, number: event.target.value } : item) })} /></label>
+                    <label>Name on document<input value={document.nameOnDocument} onChange={event => update({ documents: profile.documents.map((item, itemIndex) => itemIndex === index ? { ...item, nameOnDocument: event.target.value } : item) })} /></label>
+                    <span className="profile-file"><ShieldCheck size={16} /> {document.status || 'On file'}</span>
+                    <button className="text-link" type="button" onClick={() => update({ documents: profile.documents.filter((_, itemIndex) => itemIndex !== index) })}>Remove document</button>
+                  </div>
+                ))}
+                <button className="text-link" type="button" onClick={() => update({ documents: [...profile.documents, { kind: 'Passport', number: '', nameOnDocument: profile.name, status: 'On file' }] })}>Add a document</button>
+              </article>
+              <button className="button" disabled={busy === 'profile'}>{busy === 'profile' ? 'Saving…' : 'Save profile'}</button>
+            </form>
+            <article>
+                <h2>Password</h2>
+                <form className="profile-grid" onSubmit={savePassword}>
+                  <label>Current password<input name="current" type="password" autoComplete="current-password" placeholder="Leave blank if you sign in with a code" /></label>
+                  <label>New password<input name="next" type="password" required minLength={8} autoComplete="new-password" /></label>
+                  <button className="button" disabled={busy === 'password'}>{busy === 'password' ? 'Saving…' : 'Update password'}</button>
+                </form>
+            </article>
+            </div>
+          )}
+          {section === 'wishlist' && (
+            <div className="profile-stack">
+              <article>
+                <h1>Wishlist</h1>
+                <p>Stays you have saved. Share the list when you are planning together. Saving a stay does not reserve the room.</p>
+                <button className="button" type="button" onClick={shareWishlist}><Share2 size={16} /> Share wishlist</button>
+              </article>
+              {saved.length === 0 && <article><p>No saved stays yet. Tap the heart on a hotel to keep it here.</p><Link className="button" to="/stays">Find a stay</Link></article>}
+              <div className="profile-wishlist">
+                {saved.map(property => (
+                  <article key={property.id}>
+                    <Photo src={property.image} alt="" />
+                    <div>
+                      <h2>{property.name}</h2>
+                      <p>{property.destination}</p>
+                      <Link to={`/stays/${property.id}`}>View stay</Link>
+                      <button className="text-link" type="button" onClick={() => toggle(property.id)}>Remove</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+          {section === 'trips' && (
+            <div className="profile-stack">
+              <article>
+                <h1>My Trips</h1>
+                <div className="profile-tabs">
+                  {(['upcoming', 'completed', 'cancelled'] as const).map(tab => (
+                    <button key={tab} type="button" className={tripTab === tab ? 'selected' : ''} onClick={() => setTripTab(tab)}>{tab} ({grouped[tab].length})</button>
+                  ))}
+                </div>
+              </article>
+              {trips === null && <p>Looking up your trips…</p>}
+              {trips && grouped[tripTab as keyof typeof grouped].length === 0 && <article><p>Nothing in {tripTab} yet.</p></article>}
+              {grouped[tripTab as keyof typeof grouped].map(trip => (
+                <article key={trip.reference} className="profile-trip">
+                  <div>
+                    <h2>{trip.property}</h2>
+                    <p>{trip.roomNumber ? `${trip.roomNumber} · ` : ''}{trip.roomType}</p>
+                    <p>{dateLabel(trip.checkin)} {trip.checkInTime} → {dateLabel(trip.checkout)} {trip.checkOutTime} · {trip.nights}N</p>
+                    <p><b>{money(trip.total)}</b> · {trip.status} · {trip.paymentStatus}</p>
+                    <p>{trip.reference}</p>
+                  </div>
+                  <div className="profile-trip-actions">
+                    <button type="button" onClick={() => setOpenTrip(openTrip === trip.reference ? '' : trip.reference)}>Booking details</button>
+                    <button type="button" onClick={() => printVoucher(trip)}>Print voucher</button>
+                    {trip.status === 'EXPECTED' && <button type="button" onClick={() => cancelTrip(trip.reference)} disabled={busy === trip.reference}>Cancel booking</button>}
+                    {trip.status === 'EXPECTED' && <button type="button" onClick={() => setOpenTrip(trip.reference)}>Modify booking</button>}
+                    <span>{refundLine(trip)}</span>
+                  </div>
+                  {openTrip === trip.reference && (
+                    <div className="profile-trip-detail">
+                      <p>Room {trip.roomNumber || trip.roomType}. {trip.rooms || 1} room. Paid {money(trip.paid || 0)}. Balance {money(trip.amountDue || 0)}.</p>
+                      {trip.changeRequest && <p>Change requested: {trip.changeRequest}</p>}
+                      {trip.status === 'EXPECTED' && (
+                        <label>What should change?
+                          <textarea value={changeNote} onChange={event => setChangeNote(event.target.value)} rows={3} placeholder="New dates, guests, or a note for the property" />
+                        </label>
+                      )}
+                      {trip.status === 'EXPECTED' && <button className="button" type="button" onClick={() => sendChange(trip.reference)} disabled={busy === trip.reference}>Send change request</button>}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

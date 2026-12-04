@@ -68,7 +68,8 @@ function SignIn() {
       if (method === 'password') {
         const result = await accountAPI('/login', { userId: identifier, password: fields.password });
         setGuestToken(result.token);
-        openAccount('bookings');
+        closeAccount();
+        window.location.assign('/account');
         return;
       }
       const result = await accountAPI('/otp', channel === 'phone'
@@ -218,7 +219,8 @@ function Verify() {
       const result = await accountAPI('/verify', { userId: current.userId, code: fields.code });
       setGuestToken(result.token);
       sessionStorage.removeItem(VERIFY_KEY);
-      openAccount('bookings');
+      closeAccount();
+      window.location.assign('/account');
     } catch (reason: any) {
       setError(reason.message);
     } finally {
@@ -323,6 +325,10 @@ export function AccountRedirect() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   useLayoutEffect(() => {
+    if (pathname === '/bookings' && guestSession()) {
+      navigate('/account#trips', { replace: true });
+      return;
+    }
     openAccount(viewFor(pathname));
     navigate('/', { replace: true });
   }, [pathname, navigate]);

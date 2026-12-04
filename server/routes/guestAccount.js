@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { bookingsForGuest, guestFromToken, loginAccount, registerAccount, requestLoginOtp, resendCode, verifyAccount } from '../services/guestAccount.js';
+import { bookingsForGuest, cancelGuestBooking, changePassword, getProfile, guestFromToken, loginAccount, registerAccount, requestGuestChange, requestLoginOtp, resendCode, saveProfile, verifyAccount } from '../services/guestAccount.js';
 
 const router = Router();
 
@@ -32,6 +32,41 @@ router.get('/bookings', async (req, res, next) => {
   try {
     const guest = guestFromToken(req.headers.authorization);
     res.set('Cache-Control', 'no-store').json({ bookings: await bookingsForGuest(guest.id) });
+  } catch (error) { next(error); }
+});
+
+router.get('/profile', async (req, res, next) => {
+  try {
+    const guest = guestFromToken(req.headers.authorization);
+    res.set('Cache-Control', 'no-store').json({ profile: await getProfile(guest.id) });
+  } catch (error) { next(error); }
+});
+
+router.put('/profile', async (req, res, next) => {
+  try {
+    const guest = guestFromToken(req.headers.authorization);
+    res.json(await saveProfile(guest.id, req.body));
+  } catch (error) { next(error); }
+});
+
+router.post('/password', async (req, res, next) => {
+  try {
+    const guest = guestFromToken(req.headers.authorization);
+    res.json(await changePassword(guest.id, req.body));
+  } catch (error) { next(error); }
+});
+
+router.post('/bookings/:id/cancel', async (req, res, next) => {
+  try {
+    const guest = guestFromToken(req.headers.authorization);
+    res.json({ booking: await cancelGuestBooking(guest.id, req.params.id) });
+  } catch (error) { next(error); }
+});
+
+router.post('/bookings/:id/change', async (req, res, next) => {
+  try {
+    const guest = guestFromToken(req.headers.authorization);
+    res.json({ booking: await requestGuestChange(guest.id, req.params.id, req.body.note) });
   } catch (error) { next(error); }
 });
 

@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {NavLink,useLocation} from 'react-router-dom';
+import {NavLink,useLocation,useNavigate} from 'react-router-dom';
 import {motion,AnimatePresence,useMotionValue,useSpring,useTransform} from 'motion/react';
 import {House,Search,Heart,Ticket,UserRound,BedDouble} from 'lucide-react';
 import {accountModal,guestSession,openAccount,subscribeAccount} from '../accountSession';
@@ -14,11 +14,12 @@ function barPath(index:number,width:number){
  return `M14 10 H${left} C${left+lh*.35} 10 ${center-lh*.9} 42 ${center} 42 C${center+rh*.9} 42 ${right-rh*.35} 10 ${right} 10 H${width-14} Q${width} 10 ${width} 24 V66 Q${width} 80 ${width-14} 80 H14 Q0 80 0 66 V24 Q0 10 14 10 Z`;
 }
 export function MobileNavigation(){
- const {pathname}=useLocation();
+ const {pathname,hash}=useLocation();
+ const navigate=useNavigate();
  const view=useSyncExternalStore(subscribeAccount,accountModal,()=>null);
  const reduced=useSyncExternalStore(subscribeMotionPreference,motionPreference,()=>true);
  const [accountTab,setAccountTab]=useState<number|null>(null);
- const routeIndex=pathname.startsWith('/stays')||pathname.startsWith('/destinations')?1:pathname==='/saved'?2:pathname==='/bookings'?3:pathname==='/account'?4:0;
+ const routeIndex=pathname.startsWith('/stays')||pathname.startsWith('/destinations')?1:pathname==='/saved'?2:pathname==='/bookings'||(pathname==='/account'&&hash==='#trips')?3:pathname==='/account'?4:0;
  const activeIndex=view?(accountTab??(view==='bookings'?3:4)):routeIndex;
  const checkout=pathname.startsWith('/checkout/');
  const nav=useRef<HTMLElement|null>(null);
@@ -36,7 +37,7 @@ export function MobileNavigation(){
  },[checkout]);
  if(checkout)return null;
  const ActiveIcon=icons[activeIndex];
- function account(index:number){setAccountTab(index);openAccount(guestSession()?'bookings':'signin');}
+ function account(index:number){if(!guestSession()){setAccountTab(index);openAccount('signin');return;}navigate(index===3?'/account#trips':'/account#profile');}
  return <nav ref={nav} className="mobile-app-navigation sculpted-mobile-navigation" aria-label="Mobile navigation">
   <svg className="mobile-nav-surface" width="100%" height="80" aria-hidden="true"><motion.path d={path}/></svg>
   <motion.div className="mobile-nav-bubble" style={{x:bubbleX}} aria-hidden="true"><AnimatePresence initial={false} mode="wait"><motion.span key={activeIndex} initial={reduced?false:{opacity:0,scale:.8}} animate={{opacity:1,scale:1}} exit={{opacity:0,scale:.8}} transition={{duration:reduced?0:.12}}><ActiveIcon size={23} strokeWidth={1.8}/></motion.span></AnimatePresence></motion.div>

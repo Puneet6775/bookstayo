@@ -10,7 +10,7 @@ import { ConfirmationModal } from '../components/common/ConfirmationModal';
 import { api } from '../api/client';
 import { showToast } from '../components/common/Toast';
 import { assignedRoom, formatStayDate } from '../utils/bookingDocument';
-import { shareBookingOnWhatsApp } from '../utils/bookingShare';
+import { openBookingEmail, openBookingWhatsApp } from '../utils/bookingShare';
 
 export function BookingsPage({
   bookings = [],
@@ -34,9 +34,8 @@ export function BookingsPage({
     setSharingId(`${booking.id}:whatsapp`);
     try {
       const full = await api.getBooking(booking.id).catch(() => booking);
-      const result = await shareBookingOnWhatsApp(full, full.invoice, hotelFor(full));
-      if (result === 'downloaded') showToast.success('WhatsApp is open and the invoice PDF has been downloaded. Attach that PDF in the chat.');
-      if (result === 'shared') showToast.success('The confirmation and invoice are ready to send.');
+      await openBookingWhatsApp(full, full.invoice, hotelFor(full));
+      showToast.success('WhatsApp is open with the booking confirmation. Press send in that chat.');
     } catch (error) {
       showToast.error(error.message || 'Could not prepare the WhatsApp confirmation.');
     } finally {
@@ -47,8 +46,15 @@ export function BookingsPage({
   async function sendEmail(booking) {
     setSharingId(`${booking.id}:email`);
     try {
-      const result = await api.sendBookingEmail(booking.id, booking.email);
-      showToast.success(result.message || 'Confirmation emailed.');
+      const full = await api.getBooking(booking.id).catch(() => booking);
+      const recipient = String(full.email || booking.email || '').trim();
+      const result = await api.sendBookingEmail(booking.id, recipient);
+      if (result.compose) {
+        await openBookingEmail({ ...full, email: recipient }, full.invoice, hotelFor(full));
+        showToast.success(`Email is open to ${recipient} with the booking confirmation.`);
+        return;
+      }
+      showToast.success(result.message || `Confirmation and invoice emailed to ${recipient}.`);
     } catch (error) {
       showToast.error(error.message || 'The confirmation email could not be sent.');
     } finally {
@@ -75,7 +81,7 @@ export function BookingsPage({
     if (paymentFilter !== 'ALL' && b.paymentStatus !== paymentFilter) return false;
     if (search) {
       const q = search.toLowerCase();
-      return [b.guest, b.id, b.roomNumber, b.phone, b.email, b.hotelName, b.roomType]
+      return [b.guest, b.code, b.id, b.roomNumber, b.phone, b.email, b.hotelName, b.roomType]
         .some(v => String(v || '').toLowerCase().includes(q));
     }
     return true;
@@ -192,8 +198,8 @@ export function BookingsPage({
                   className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
                   onClick={() => onSelectBooking && onSelectBooking(b)}
                 >
-                  <td className="py-3.5 px-4 font-bold text-slate-900 group-hover:text-lime-700 whitespace-nowrap" title={b.id}>
-                    {b.id}
+                  <td className="py-3.5 px-4 font-bold text-slate-900 group-hover:text-lime-700 whitespace-nowrap">
+                    {b.code || b.id}
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     <div className="font-bold text-slate-900 flex items-center gap-1.5">

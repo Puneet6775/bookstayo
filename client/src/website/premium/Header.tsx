@@ -24,7 +24,7 @@ import {
 import { Logo } from "./Logo";
 import { Photo } from "./Photo";
 import { useSavedStays } from "./SavedStays";
-import { guestSession, openAccount, subscribeGuest } from "../accountSession";
+import { accountAPI, guestSession, openAccount, subscribeGuest } from "../accountSession";
 import { destinationImage } from "../../../../shared/destinationImages.mjs";
 import { normalizePlace } from "../../../../shared/catalogue.mjs";
 const navigation = [
@@ -38,6 +38,9 @@ const navigation = [
 export function Header() {
   const { site,allDestinations,destinations }=usePremium();
   const session = useSyncExternalStore(subscribeGuest, guestSession, () => null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountEmail, setAccountEmail] = useState("");
+  const accountMenu = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [destinationOpen, setDestinationOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
@@ -57,8 +60,19 @@ export function Header() {
   useEffect(() => {
     setDestinationOpen(false);
     setContactOpen(false);
+    setAccountOpen(false);
     setPreview("");
-  }, [location.pathname]);
+  }, [location.pathname, location.hash]);
+  useEffect(() => {
+    if (!accountOpen) return;
+    let gone = false;
+    accountAPI('/profile').then(result => { if (!gone) setAccountEmail(result.profile?.email || result.profile?.phone || ''); }).catch(() => {});
+    const outside = (event: PointerEvent) => {
+      if (accountMenu.current && !accountMenu.current.contains(event.target as Node)) setAccountOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => { gone = true; document.removeEventListener('pointerdown', outside); };
+  }, [accountOpen]);
   useEffect(() => {
     if (!destinationOpen) return;
     const outside = (event: PointerEvent) => {
@@ -266,13 +280,30 @@ export function Header() {
             <Heart size={19} />
             {ids.length > 0 && <span>{ids.length}</span>}
           </Link>
-          <button className="header-icon" type="button" aria-label="My Bookings" onClick={() => openAccount(session ? "bookings" : "signin")}>
-            <Ticket size={19} />
-          </button>
-          <button className="account-entry" type="button" onClick={() => openAccount(session ? "bookings" : "signin")}>
-            <UserRound size={18} />
-            <span>{session ? session.name.split(" ")[0] : "Sign in"}</span>
-          </button>
+          {session ? (
+            <Link className="header-icon" to="/account#trips" aria-label="My Trips">
+              <Ticket size={19} />
+            </Link>
+          ) : (
+            <button className="header-icon" type="button" aria-label="My Bookings" onClick={() => openAccount("signin")}>
+              <Ticket size={19} />
+            </button>
+          )}
+          <div className="account-menu-anchor" ref={accountMenu}>
+            <button className="account-entry" type="button" aria-expanded={accountOpen} onClick={() => session ? setAccountOpen(value => !value) : openAccount("signin")}>
+              <UserRound size={18} />
+              <span>{session ? session.name.split(" ")[0] : "Sign in"}</span>
+            </button>
+            {session && accountOpen && (
+              <div className="account-menu" role="menu">
+                <p>You are viewing your personal profile</p>
+                <strong>{accountEmail || session.name}</strong>
+                <Link to="/account#profile" role="menuitem"><UserRound size={22} /><span><b>My Profile</b><small>Manage your profile, traveller details, login details and password</small></span></Link>
+                <Link to="/account#wishlist" role="menuitem"><Heart size={22} /><span><b>Wishlist</b><small>Save your favorite hotels and homestays. Share with loved ones and plan your trip together.</small></span></Link>
+                <Link to="/account#trips" role="menuitem"><Ticket size={22} /><span><b>My Trips</b><small>See booking details, Print e-ticket, Cancel Booking, Modify Booking, Check Refund Status & more.</small></span></Link>
+              </div>
+            )}
+          </div>
         </div>
         <Link className="button compact header-book" to="/stays">
           <span>Book a stay</span>
@@ -329,15 +360,22 @@ export function Header() {
                   <Heart size={18} />
                   Saved stays
                 </Link>
-                <button type="button" onClick={() => { setOpen(false); openAccount(session ? "bookings" : "signin"); }}>
-                  <Ticket size={18} />
-                  My Bookings
-                </button>
                 {session ? (
-                  <button type="button" onClick={() => { setOpen(false); openAccount("bookings"); }}>
-                    <UserRound size={18} />
-                    Your account
+                  <Link to="/account#trips" onClick={() => setOpen(false)}>
+                    <Ticket size={18} />
+                    My Trips
+                  </Link>
+                ) : (
+                  <button type="button" onClick={() => { setOpen(false); openAccount("signin"); }}>
+                    <Ticket size={18} />
+                    My Bookings
                   </button>
+                )}
+                {session ? (
+                  <Link to="/account#profile" onClick={() => setOpen(false)}>
+                    <UserRound size={18} />
+                    My Profile
+                  </Link>
                 ) : (
                   <>
                     <button type="button" onClick={() => { setOpen(false); openAccount("signin"); }}>

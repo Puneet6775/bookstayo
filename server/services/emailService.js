@@ -210,8 +210,8 @@ export async function sendGenericEmail({ to, subject, html, text, from, attachme
  */
 export function buildBookingEmailHtml({ booking, invoice }) {
   const hotelName = booking.hotelName || 'StayFlow Luxury Resort & Suites';
-  const bookingId = booking.id || 'BK-PENDING';
-  const invoiceId = invoice?.id || `INV-${bookingId.replace('BK-', '')}`;
+  const bookingId = booking.code || booking.id || 'BS-PENDING';
+  const invoiceId = invoice?.id || `INV-${bookingId}`;
   const guestName = booking.guest || 'Valued Guest';
   const guestEmail = booking.email || invoice?.guestEmail || 'guest@example.com';
   const guestPhone = booking.phone || 'N/A';
@@ -469,7 +469,7 @@ export function buildBookingEmailHtml({ booking, invoice }) {
  */
 export function buildBookingEmailPlainText({ booking, invoice }) {
   const hotelName = booking.hotelName || 'StayFlow Luxury Resort & Suites';
-  const bookingId = booking.id || 'BK-PENDING';
+  const bookingId = booking.code || booking.id || 'BS-PENDING';
   const invoiceId = invoice?.id || 'INV-PENDING';
   const guestName = booking.guest || 'Valued Guest';
   const roomNumber = booking.roomNumber || '101';
@@ -523,7 +523,7 @@ Powered by BookStayo
  * @param {string} [params.customEmail] - Optional override email recipient
  * @returns {Promise<{ success: boolean, to: string, messageId?: string, previewUrl?: string, error?: string }>}
  */
-export async function sendBookingConfirmationEmail({ booking, invoice, customEmail, customConfig = null }) {
+export async function sendBookingConfirmationEmail({ booking, invoice, customEmail, customConfig = null, attachments = [] }) {
   const recipient = (customEmail || booking.email || invoice?.guestEmail || '').trim();
 
   if (!recipient || !recipient.includes('@')) {
@@ -536,7 +536,7 @@ export async function sendBookingConfirmationEmail({ booking, invoice, customEma
   }
 
   const hotelName = booking.hotelName || 'StayFlow Hotel';
-  const subject = `Booking Confirmed #${booking.id} - ${hotelName} (Tax Invoice #${invoice?.id || 'Folio'})`;
+  const subject = `Booking Confirmed #${booking.code || booking.id} - ${hotelName} (Tax Invoice #${invoice?.id || 'Folio'})`;
   const html = buildBookingEmailHtml({ booking, invoice });
   const text = buildBookingEmailPlainText({ booking, invoice });
 
@@ -550,7 +550,8 @@ export async function sendBookingConfirmationEmail({ booking, invoice, customEma
       to: recipient,
       subject,
       text,
-      html
+      html,
+      attachments
     });
 
     let previewUrl = null;

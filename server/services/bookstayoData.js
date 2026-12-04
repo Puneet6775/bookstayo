@@ -7,7 +7,10 @@ export const resolveStayWindow = stayWindow;
 export function invalidateLiveOpsCache() {}
 export function invalidateDecoratedOpsCache() {}
 export async function getMappedBookings() { return Booking.find().sort({createdAt:-1}).lean(); }
-export async function getMappedBookingById(id) { return Booking.findOne({id:String(id)}).lean(); }
+export async function getMappedBookingById(id) {
+  const value = String(id);
+  return Booking.findOne({ $or: [{ id: value }, { code: value }] }).lean();
+}
 export async function getMappedHotels() { return localHotels(); }
 export async function getMappedRooms(dates={}) { return inventory(dates); }
 export async function getMappedHotelRooms(id,dates={}) { return (await inventory(dates)).filter(r=>r.hotelId===Number(id)); }
@@ -48,6 +51,7 @@ export async function getMappedInvoices(hotelId = null) {
     Invoice.find().lean().catch(() => [])
   ]);
 
+  const codes = new Map(bookings.map((booking) => [booking.id, booking.code || booking.id]));
   const derived = deriveInvoices(bookings);
   const invoiceMap = new Map();
 
@@ -61,7 +65,8 @@ export async function getMappedInvoices(hotelId = null) {
     const doc = {
       ...mInv,
       hotelId: mInv.hotelId != null ? Number(mInv.hotelId) : null,
-      tenantId: mInv.tenantId || (mInv.hotelId ? `HTL-${String(mInv.hotelId).padStart(3, '0')}` : '')
+      tenantId: mInv.tenantId || (mInv.hotelId ? `HTL-${String(mInv.hotelId).padStart(3, '0')}` : ''),
+      bookingCode: codes.get(mInv.bookingId) || mInv.bookingId
     };
     invoiceMap.set(doc.id, doc);
   });
@@ -94,6 +99,7 @@ export function filterBookings(bookings, { status, source, search, hotel, paymen
       const haystack = [
         booking.guest,
         booking.id,
+        booking.code,
         booking.roomNumber,
         booking.phone,
         booking.email,

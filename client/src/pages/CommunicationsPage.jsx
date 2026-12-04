@@ -56,7 +56,7 @@ function buildDirectory({ bookings = [], guests = [], messages = [] }) {
     hotelName: booking.hotelName,
     room: booking.roomNumber,
     roomType: booking.roomType,
-    bookingId: booking.id,
+    bookingId: booking.code || booking.id,
     checkIn: booking.checkIn,
     checkOut: booking.checkOut,
     status: booking.status,

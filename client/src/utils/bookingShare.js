@@ -1,5 +1,5 @@
-import { buildInvoicePdf, confirmationText, contactPhone } from './bookingDocument';
-import { openWhatsApp } from './contact';
+import { confirmationText, contactPhone } from './bookingDocument';
+import { canEmail, openEmail, openWhatsApp, toWhatsAppNumber } from './contact';
 
 export async function publishedContactPhone() {
   try {
@@ -13,26 +13,23 @@ export async function publishedContactPhone() {
   }
 }
 
-export async function shareBookingOnWhatsApp(booking, invoice, hotel) {
+async function resolvedHotel(booking, invoice, hotel) {
   const phone = contactPhone(hotel?.phone, booking?.hotelPhone, hotel?.publishedPhone) || await publishedContactPhone();
-  const resolvedHotel = { ...(hotel || {}), phone };
-  const text = confirmationText(booking, invoice, resolvedHotel);
-  const bytes = buildInvoicePdf(booking, invoice, resolvedHotel);
-  const file = new File([bytes], `BookStayo-${booking.id || 'invoice'}.pdf`, { type: 'application/pdf' });
-  if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], text, title: `Booking ${booking.id}` });
-      return 'shared';
-    } catch (error) {
-      if (error?.name === 'AbortError') return 'cancelled';
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { ...(hotel || {}), phone };
+}
+
+export async function openBookingWhatsApp(booking, invoice, hotel) {
+  if (!toWhatsAppNumber(booking?.phone)) throw new Error('This reservation has no guest phone.');
+  const text = confirmationText(booking, invoice, await resolvedHotel(booking, invoice, hotel));
   openWhatsApp({ phone: booking.phone, text });
-  return 'downloaded';
+  return 'opened';
+}
+
+export async function openBookingEmail(booking, invoice, hotel) {
+  const email = String(booking?.email || '').trim();
+  if (!canEmail(email)) throw new Error('This reservation has no guest email.');
+  const text = confirmationText(booking, invoice, await resolvedHotel(booking, invoice, hotel));
+  const subject = `Booking confirmed ${booking.code || booking.id || ''} - ${booking.hotelName || 'BookStayo'}`.replace(/\s+/g, ' ').trim();
+  openEmail({ email, subject, body: text });
+  return email;
 }

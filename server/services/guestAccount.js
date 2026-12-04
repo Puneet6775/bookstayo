@@ -2,10 +2,12 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Booking, WebsiteAccount } from '../models/index.js';
+import { canTextCancellation, textGuest } from './msg91.js';
 import { ENV } from '../config/env.js';
 import { fail } from './localInventory.js';
 import { sendGenericEmail } from './emailService.js';
 import { sendMobileOtp } from './msg91.js';
+import { findBookingByReference, publicBookingId } from './bookingCode.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CODE_MS = 10 * 60 * 1000;
@@ -221,6 +223,8 @@ export async function verifyAccount(body) {
   if (!account.verifyExpires || account.verifyExpires < new Date()) throw fail('That code has expired. Send a new one.');
   if (!codesMatch(body.code, account.verifyCodeHash)) throw fail('That code is not right.');
   account.verified = true;
+  if (account.verifyChannel === 'email') account.emailVerified = true;
+  if (account.verifyChannel === 'phone') account.phoneVerified = true;
   account.verifyCodeHash = '';
   account.verifyExpires = null;
   await account.save();
@@ -242,6 +246,203 @@ export async function loginAccount(body) {
   return { token: tokenFor(account), account: publicAccount(account) };
 }
 
+const GENDERS = ['', 'Male', 'Female', 'Other'];
+const MARITAL = ['', 'Single', 'Married'];
+const DOCUMENT_KINDS = ['Passport', 'Aadhaar', 'Driving licence', 'Voter ID'];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function optionalDate(value, label) {
+  const date = String(value || '').trim();
+  if (date && !DATE.test(date)) throw fail(`Enter ${label} as a date.`);
+  return date;
+}
+
+function cleanDocuments(list) {
+  if (list == null) return undefined;
+  if (!Array.isArray(list) || list.length > 6) throw fail('You can save up to 6 documents.');
+  return list.map(item => {
+    const kind = String(item?.kind || '');
+    const number = String(item?.number || '').trim();
+    const nameOnDocument = String(item?.nameOnDocument || '').trim();
+    if (!DOCUMENT_KINDS.includes(kind)) throw fail('Choose a document type.');
+    if (number.length < 4 || number.length > 30) throw fail('Enter the document number.');
+    if (nameOnDocument.length < 2 || nameOnDocument.length > 150) throw fail('Enter the name on the document.');
+    return { kind, number, nameOnDocument };
+  });
+}
+
+function cleanTravellers(list) {
+  if (list == null) return undefined;
+  if (!Array.isArray(list) || list.length > 8) throw fail('You can save up to 8 travellers.');
+  return list.map(item => {
+    const name = String(item?.name || '').trim();
+    const gender = String(item?.gender || '');
+    const relationship = String(item?.relationship || '').trim();
+    const documentKind = String(item?.documentKind || '');
+    const documentNumber = String(item?.documentNumber || '').trim();
+    if (name.length < 2 || name.length > 150) throw fail('Enter the traveller’s name.');
+    if (!GENDERS.includes(gender)) throw fail('Choose a gender for each traveller.');
+    if (relationship.length > 40) throw fail('Keep the relationship short.');
+    if (documentKind && !DOCUMENT_KINDS.includes(documentKind)) throw fail('Choose a document type for the traveller.');
+    if (documentNumber && (documentNumber.length < 4 || documentNumber.length > 30)) throw fail('Enter the traveller’s document number.');
+    return { name, gender, birthday: optionalDate(item?.birthday, 'the traveller birthday'), relationship, documentKind, documentNumber };
+  });
+}
+
+export function profilePatch(body = {}) {
+  const patch = {};
+  if (body.name != null) {
+    const name = String(body.name).trim();
+    if (name.length < 2 || name.length > 150) throw fail('Enter your name.');
+    patch.name = name;
+  }
+  if (body.gender != null) {
+    const gender = String(body.gender);
+    if (!GENDERS.includes(gender)) throw fail('Choose a gender.');
+    patch.gender = gender;
+  }
+  if (body.birthday != null) patch.birthday = optionalDate(body.birthday, 'your birthday');
+  if (body.nationality != null) {
+    const nationality = String(body.nationality).trim();
+    if (nationality.length > 60) throw fail('Keep the nationality short.');
+    patch.nationality = nationality;
+  }
+  if (body.maritalStatus != null) {
+    const maritalStatus = String(body.maritalStatus);
+    if (!MARITAL.includes(maritalStatus)) throw fail('Choose a marital status.');
+    patch.maritalStatus = maritalStatus;
+  }
+  if (body.address != null) {
+    const address = String(body.address).trim();
+    if (address.length > 300) throw fail('Keep the address shorter.');
+    patch.address = address;
+  }
+  const documents = cleanDocuments(body.documents);
+  if (documents) patch.documents = documents;
+  const travellers = cleanTravellers(body.travellers);
+  if (travellers) patch.travellers = travellers;
+  if (body.wishlist != null) {
+    if (!Array.isArray(body.wishlist) || body.wishlist.length > 40) throw fail('The wishlist is too long.');
+    patch.wishlist = [...new Set(body.wishlist.map(id => String(id || '').trim().slice(0, 80)).filter(Boolean))].slice(0, 40);
+  }
+  return patch;
+}
+
+function verifiedContact(account) {
+  return {
+    emailVerified: Boolean(account.email && (account.emailVerified || (account.verified && account.verifyChannel === 'email'))),
+    phoneVerified: Boolean(account.phone && (account.phoneVerified || (account.verified && account.verifyChannel === 'phone')))
+  };
+}
+
+export function publicProfile(account) {
+  return {
+    name: account.name,
+    email: account.email || '',
+    phone: account.phone || '',
+    ...verifiedContact(account),
+    gender: account.gender || '',
+    birthday: account.birthday || '',
+    nationality: account.nationality || '',
+    maritalStatus: account.maritalStatus || '',
+    address: account.address || '',
+    documents: (account.documents || []).map(item => ({ kind: item.kind, number: item.number, nameOnDocument: item.nameOnDocument, status: 'On file' })),
+    travellers: (account.travellers || []).map(item => ({
+      name: item.name, gender: item.gender || '', birthday: item.birthday || '', relationship: item.relationship || '', documentKind: item.documentKind || '', documentNumber: item.documentNumber || ''
+    })),
+    wishlist: account.wishlist || []
+  };
+}
+
+async function verifiedAccount(guestId) {
+  const account = await WebsiteAccount.findById(guestId);
+  if (!account?.verified) throw fail('Sign in to see your profile.', 401);
+  return account;
+}
+
+export async function getProfile(guestId) {
+  return publicProfile(await verifiedAccount(guestId));
+}
+
+export async function saveProfile(guestId, body) {
+  const account = await verifiedAccount(guestId);
+  Object.assign(account, profilePatch(body));
+  await account.save();
+  return { profile: publicProfile(account), token: tokenFor(account) };
+}
+
+export async function changePassword(guestId, body) {
+  const account = await verifiedAccount(guestId);
+  const next = String(body.next || '');
+  const current = String(body.current || '');
+  if (next.length < 8 || next.length > 72) throw fail('Use a password of at least 8 characters.');
+  if (current && !(await bcrypt.compare(current, account.passwordHash))) throw fail('The current password is not right.', 401);
+  account.passwordHash = await bcrypt.hash(next, 10);
+  await account.save();
+  return { updated: true };
+}
+
+function ownsBooking(account, booking) {
+  if (account.email && String(booking.email || '').toLowerCase() === account.email) return true;
+  return Boolean(account.phone && phoneDigits(booking.phone) === account.phone);
+}
+
+function bookingView(booking) {
+  return {
+    reference: publicBookingId(booking),
+    property: booking.hotelName,
+    roomType: booking.roomType,
+    roomNumber: booking.roomNumber,
+    rooms: booking.quantity,
+    checkin: booking.checkIn,
+    checkout: booking.checkOut,
+    checkInTime: booking.checkInTime || '14:00',
+    checkOutTime: booking.checkOutTime || '11:00',
+    nights: booking.nights,
+    status: booking.status,
+    paymentStatus: booking.paymentStatus,
+    total: booking.amount,
+    paid: booking.paidAmount,
+    amountDue: booking.balance,
+    refundStatus: booking.refundStatus || '',
+    changeRequest: booking.changeRequest || ''
+  };
+}
+
+export async function cancelGuestBooking(guestId, reference) {
+  const account = await verifiedAccount(guestId);
+  const booking = await findBookingByReference(reference, { source: 'BookStayo Website' });
+  if (!booking || !ownsBooking(account, booking)) throw fail('That booking is not on this profile.', 404);
+  if (booking.status !== 'EXPECTED') throw fail('This stay can no longer be cancelled here.');
+  const paid = booking.paymentStatus === 'PAID' || booking.paymentStatus === 'PARTIAL' || Number(booking.paidAmount) > 0;
+  const updated = await Booking.findOneAndUpdate(
+    { _id: booking._id, status: 'EXPECTED' },
+    { $set: { status: 'CANCELLED', ...(booking.paymentStatus === 'PENDING' ? { paymentStatus: 'FAILED' } : {}), ...(paid ? { refundStatus: 'Requested' } : {}) }, $unset: { websiteRequestKey: 1, holdExpiresAt: 1 } },
+    { new: true }
+  );
+  if (!updated) throw fail('This stay can no longer be cancelled here.');
+  if (canTextCancellation(updated)) {
+    textGuest({ kind: 'cancellation', phone: updated.phone, name: updated.guest, hotelName: updated.hotelName, hotelId: updated.hotelId, tenantId: updated.tenantId, bookingId: updated.id, reference: publicBookingId(updated), checkIn: updated.checkIn, checkOut: updated.checkOut, room: updated.roomType, amount: updated.amount });
+  }
+  return bookingView(updated);
+}
+
+export async function requestGuestChange(guestId, reference, note) {
+  const text = String(note || '').trim();
+  if (text.length < 4 || text.length > 500) throw fail('Tell us what you would like to change.');
+  const account = await verifiedAccount(guestId);
+  const booking = await findBookingByReference(reference, { source: 'BookStayo Website' });
+  if (!booking || !ownsBooking(account, booking)) throw fail('That booking is not on this profile.', 404);
+  if (booking.status !== 'EXPECTED') throw fail('This stay can no longer be changed here.');
+  const updated = await Booking.findOneAndUpdate(
+    { _id: booking._id, status: 'EXPECTED' },
+    { $set: { changeRequest: text } },
+    { new: true }
+  );
+  if (!updated) throw fail('This stay can no longer be changed here.');
+  return bookingView(updated);
+}
+
 export async function bookingsForGuest(guestId) {
   const account = await WebsiteAccount.findById(guestId);
   if (!account?.verified) throw fail('Sign in to see your bookings.', 401);
@@ -250,18 +451,7 @@ export async function bookingsForGuest(guestId) {
   if (account.phone) match.push({ phone: { $regex: account.phone.split('').join('\\D*') } });
   if (!match.length) return [];
   const rows = await Booking.find({ source: 'BookStayo Website', $or: match }).sort({ createdAt: -1 }).limit(50).lean();
-  return rows.map(booking => ({
-    reference: booking.id,
-    property: booking.hotelName,
-    roomType: booking.roomType,
-    rooms: booking.quantity,
-    checkin: booking.checkIn,
-    checkout: booking.checkOut,
-    status: booking.status,
-    paymentStatus: booking.paymentStatus,
-    total: booking.amount,
-    amountDue: booking.balance
-  }));
+  return rows.map(bookingView);
 }
 
 export function guestFromToken(header = '') {

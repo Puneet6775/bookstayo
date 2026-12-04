@@ -764,6 +764,7 @@ export function deriveInvoices(bookings = []) {
         ? `INV-BST-${booking.externalOrderId}`
         : `INV-${booking.id}`,
       bookingId: booking.id,
+      bookingCode: booking.code || booking.id,
       hotelId,
       hotelName: booking.hotelName || '',
       tenantId: hotelId ? `HTL-${String(hotelId).padStart(3, '0')}` : '',

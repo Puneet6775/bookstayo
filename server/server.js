@@ -6,6 +6,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import { ENV } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { ensureSuperadmin } from './utils/ensureSuperadmin.js';
+import { ensureBookingCodes } from './services/bookingCode.js';
 import websiteRouter from './routes/website.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,6 +108,8 @@ io.on('connection', (socket) => {
 const startServer = async () => {
   await connectDB();
   await ensureSuperadmin();
+  const shortBookingIds = await ensureBookingCodes();
+  if (shortBookingIds) console.log(`Assigned short booking ids to ${shortBookingIds} reservations.`);
   dispatchDueLeadFollowUps(io).catch((error) => console.error('Lead follow-up scheduler error:', error.message));
   setInterval(() => {
     dispatchDueLeadFollowUps(io).catch((error) => console.error('Lead follow-up scheduler error:', error.message));

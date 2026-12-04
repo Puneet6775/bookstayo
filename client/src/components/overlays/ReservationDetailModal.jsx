@@ -5,7 +5,7 @@ import { Button } from '../common/Button';
 import { api } from '../../api/client';
 import { showToast } from '../common/Toast';
 import { bookingFacts, formatMoney, formatStayDate } from '../../utils/bookingDocument';
-import { publishedContactPhone, shareBookingOnWhatsApp } from '../../utils/bookingShare';
+import { openBookingEmail, openBookingWhatsApp, publishedContactPhone } from '../../utils/bookingShare';
 
 function currentTime() {
   const now = new Date();
@@ -72,9 +72,8 @@ export function ReservationDetailModal({ isOpen, onClose, booking, hotels = [], 
   async function sendWhatsApp() {
     setSending('whatsapp');
     try {
-      const result = await shareBookingOnWhatsApp(detail, detail.invoice, hotel);
-      if (result === 'downloaded') showToast.success('WhatsApp is open and the invoice PDF has been downloaded. Attach that PDF in the chat.');
-      if (result === 'shared') showToast.success('The confirmation and invoice are ready to send.');
+      await openBookingWhatsApp(detail, detail.invoice, hotel);
+      showToast.success('WhatsApp is open with the booking confirmation. Press send in that chat.');
     } catch (error) {
       showToast.error(error.message || 'Could not prepare the WhatsApp confirmation.');
     } finally {
@@ -86,7 +85,12 @@ export function ReservationDetailModal({ isOpen, onClose, booking, hotels = [], 
     setSending('email');
     try {
       const result = await api.sendBookingEmail(detail.id, detail.email);
-      showToast.success(result.message || 'Confirmation emailed.');
+      if (result.compose) {
+        await openBookingEmail(detail, detail.invoice, hotel);
+        showToast.success(`Email is open to ${detail.email} with the booking confirmation.`);
+        return;
+      }
+      showToast.success(result.message || `Confirmation and invoice emailed to ${detail.email}.`);
     } catch (error) {
       showToast.error(error.message || 'The confirmation email could not be sent.');
     } finally {

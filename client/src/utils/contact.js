@@ -45,15 +45,18 @@ export function stayMessage({
     : `Hi ${guest}, this is BookStayo${bookingBit}. How can we help you today?`;
 }
 
-export function openWhatsApp({ phone, text } = {}) {
+export function whatsAppUrl({ phone, text } = {}) {
   const number = toWhatsAppNumber(phone);
   const params = new URLSearchParams();
   if (text) params.set('text', text);
   const query = params.toString();
-  const url = number
+  return number
     ? `https://wa.me/${number}${query ? `?${query}` : ''}`
     : `https://wa.me/${query ? `?${query}` : ''}`;
-  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export function openWhatsApp({ phone, text } = {}) {
+  window.open(whatsAppUrl({ phone, text }), '_blank', 'noopener,noreferrer');
 }
 
 export function openEmail({ email, subject, body } = {}) {
@@ -62,7 +65,7 @@ export function openEmail({ email, subject, body } = {}) {
   if (subject) params.set('subject', subject);
   if (body) params.set('body', body);
   const query = params.toString().replace(/\+/g, '%20');
-  window.location.href = `mailto:${email}${query ? `?${query}` : ''}`;
+  window.open(`mailto:${email}${query ? `?${query}` : ''}`, '_blank', 'noopener,noreferrer');
 }
 
 export function openCall(phone) {

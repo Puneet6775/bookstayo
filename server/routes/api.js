@@ -33,14 +33,17 @@ import {
   fetchPaymentDetails
 } from '../services/razorpayService.js';
 import { buildLeadHistoryEntry } from '../services/leadHistory.js';
+import { createBookingRecord } from '../services/bookingCode.js';
 import { buildLeadAccessQuery } from '../services/leadAccess.js';
 import {
   sendBookingConfirmationEmail,
   buildBookingEmailHtml,
   sendQuotationEmail,
   verifySmtpConnection,
-  sendGenericEmail
+  sendGenericEmail,
+  resolveSmtpConfig
 } from '../services/emailService.js';
+import { buildInvoicePdf } from '../../client/src/utils/bookingDocument.js';
 import { canTextCancellation, textGuest } from '../services/msg91.js';
 import { applyStayRecord } from '../services/stayLog.js';
 import { defaultWebsite } from '../../shared/websiteDefaults.mjs';
@@ -521,11 +524,21 @@ router.post('/bookings/:id/send-email', requireAuth, requirePermission('bookings
     const settings = await WebsiteSettings.findOne({ key: 'main' }).select('published.phone published.email').lean();
     const hotelPhone = reachablePhone(hotel?.phone) || settings?.published?.phone || defaultWebsite.phone;
     const hotelEmail = hotel?.email || settings?.published?.email || defaultWebsite.email;
+    const mailConfig = hotel?.smtp?.user ? hotel.smtp : null;
+    const bookingForMail = { ...booking.toObject(), hotelPhone, hotelEmail };
+    if (!resolveSmtpConfig(mailConfig).hasAuth) {
+      return res.json({ success: true, compose: true, to: recipient });
+    }
     const result = await sendBookingConfirmationEmail({
-      booking: { ...booking.toObject(), hotelPhone, hotelEmail },
+      booking: bookingForMail,
       invoice,
       customEmail: recipient,
-      customConfig: hotel?.smtp?.user ? hotel.smtp : null
+      customConfig: mailConfig,
+      attachments: [{
+        filename: `BookStayo-${booking.code || booking.id}.pdf`,
+        content: Buffer.from(buildInvoicePdf(bookingForMail, invoice, { phone: hotelPhone })),
+        contentType: 'application/pdf'
+      }]
     });
     if (!result.success) return res.status(400).json({ error: result.error || 'The confirmation email could not be sent.' });
     booking.emailSent = true;
@@ -604,18 +617,13 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
       return res.status(409).json({ error: 'The selected room is not available for those dates. Refresh availability and choose another room.' });
     }
 
-    // 2. Generate unique collision-free ID
-    const uniqueSuffix = Date.now().toString().slice(-6);
-    const randomSalt = Math.floor(100 + Math.random() * 900);
-    const newBookingId = `BK-${uniqueSuffix}-${randomSalt}`;
     const guestId = `G-${Math.floor(100 + Math.random() * 900)}`;
 
     const numAmount = Number(amount) || 12000;
     const numPaid = Number(paidAmount) || 0;
     const numBalance = Math.max(0, numAmount - numPaid);
 
-    const newBooking = await Booking.create({
-      id: newBookingId,
+    const newBooking = await createBookingRecord({
       guest: guest || 'Valued Guest',
       guestId,
       email: email || 'guest@example.com',
@@ -646,6 +654,7 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
       specialRequests: specialRequests || '',
       assignedStaff: assignedStaff || req.admin.name || 'Front Desk'
     });
+    const newBookingId = newBooking.id;
 
     // 3. Update room next stay in MongoDB
     await Room.findOneAndUpdate(
@@ -1893,11 +1902,9 @@ router.post('/quotations/:id/convert-to-booking', requireAuth, requirePermission
     const quotedRooms=await getMappedRooms({checkin:quotation.checkIn||todayISO(),checkout:quotation.checkOut||addDays(todayISO(),1)});
     const quotedRoom=quotedRooms.find(r=>r.hotelId===targetHotelId&&(req.body.roomNumber?r.number===req.body.roomNumber:r.type===quotation.roomType));
     if(!quotedRoom||quotedRoom.available<1)return res.status(409).json({error:'Select an available room type before converting this quotation.'});
-    const newBookingId = `BK-${Date.now().toString().slice(-6)}`;
 
     // Create booking from quotation data
-    const newBooking = await Booking.create({
-      id: newBookingId,
+    const newBooking = await createBookingRecord({
       guest: quotation.clientName,
       guestId: `G-${Date.now().toString().slice(-4)}`,
       email: quotation.clientEmail || '',
@@ -1925,6 +1932,7 @@ router.post('/quotations/:id/convert-to-booking', requireAuth, requirePermission
       specialRequests: quotation.notes || '',
       assignedStaff: req.admin.name || 'Sales Team'
     });
+    const newBookingId = newBooking.id;
 
     // Update Quotation status to Converted
     quotation.status = 'Converted';
@@ -2762,10 +2770,7 @@ router.post('/ota-bookings', requireAuth, requirePermission('bookings.create'), 
     const amount = Number(body.amount) > 0
       ? Number(body.amount)
       : Math.round(Number(room.basePrice || 0) * nights * roomsCount);
-    const bookingId = `OTA-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-
-    const booking = await Booking.create({
-      id: bookingId,
+    const booking = await createBookingRecord({
       guest,
       guestId: `G-${Math.floor(100 + Math.random() * 900)}`,
       email: body.email || '',
@@ -2792,6 +2797,7 @@ router.post('/ota-bookings', requireAuth, requirePermission('bookings.create'), 
       specialRequests: body.notes || `${source} booking ${body.otaRef || ''}`.trim(),
       assignedStaff: req.admin.name || 'Front Desk'
     });
+    const bookingId = booking.id;
 
     invalidateLiveOpsCache();
 

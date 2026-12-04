@@ -37,7 +37,7 @@ export function bookingFacts(booking = {}, invoice = null, hotel = null) {
     checkInTime: booking.checkInTime || '',
     checkOutTime: booking.checkOutTime || '',
     nights: Number(booking.nights) || 0,
-    id: booking.id || '',
+    id: booking.code || booking.id || '',
     invoiceId: invoice?.id || '',
     total: invoice?.total ?? booking.amount ?? 0,
     paid: invoice?.paidAmount ?? booking.paidAmount ?? 0,
@@ -59,7 +59,7 @@ export function confirmationText(booking, invoice, hotel) {
     `Booking reference: ${facts.id}.`,
     facts.invoiceId ? `Invoice ${facts.invoiceId}.` : '',
     `Total ${formatMoney(facts.total)}. Payment: ${facts.payment || 'recorded'}.`,
-    'Your invoice is attached. We look forward to welcoming you.'
+    'We look forward to welcoming you.'
   ].filter(Boolean).join('\n');
 }
 
