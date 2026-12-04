@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Card } from '../components/common/Card';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
@@ -63,19 +63,36 @@ function buildDirectory({ bookings = [], guests = [], messages = [] }) {
     source: 'Reservation'
   }));
 
-  messages.forEach((message) => upsert({
-    id: message.id,
-    name: message.guest,
-    phone: message.phone,
-    email: message.email,
-    room: message.room,
-    lastText: message.text,
-    channel: message.channel,
-    unread: message.unread,
-    source: message.channel || 'Inbox'
-  }));
+  messages.forEach((message) => {
+    if (!message.phone && !message.email) return;
+    const entry = {
+      id: message.id,
+      name: message.guest,
+      phone: message.phone,
+      email: message.email,
+      room: message.room,
+      source: message.channel || 'Inbox'
+    };
+    const key = contactKey(entry);
+    if (!key) return;
+    const current = map.get(key) || { unreadIds: [] };
+    const unreadIds = new Set(current.unreadIds || []);
+    if (message.unread && message.id) unreadIds.add(message.id);
+    map.set(key, {
+      ...current,
+      ...Object.fromEntries(Object.entries(entry).filter(([, value]) => value != null && value !== '')),
+      name: entry.name || current.name,
+      unread: Boolean(current.unread || message.unread),
+      lastText: message.unread ? (message.text || current.lastText || '') : (current.lastText || ''),
+      unreadIds: [...unreadIds]
+    });
+  });
 
-  return Array.from(map.values()).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+  return Array.from(map.values()).sort((a, b) => {
+    const unreadGap = Number(Boolean(b.unread)) - Number(Boolean(a.unread));
+    if (unreadGap) return unreadGap;
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
 }
 
 const CHANNELS = [
@@ -89,7 +106,9 @@ export function CommunicationsPage({
   messages = [],
   bookings = [],
   guests = [],
-  onSendMessage
+  onSendMessage,
+  onMarkRead,
+  focusToken = 0
 }) {
   const directory = useMemo(
     () => buildDirectory({ bookings, guests, messages }),
@@ -98,6 +117,8 @@ export function CommunicationsPage({
 
   const [search, setSearch] = useState('');
   const [selectedKey, setSelectedKey] = useState('');
+  const directoryRef = React.useRef(directory);
+  directoryRef.current = directory;
   const [channel, setChannel] = useState('WhatsApp');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -110,6 +131,24 @@ export function CommunicationsPage({
   });
 
   const selected = filtered.find((item) => contactKey(item) === selectedKey) || filtered[0] || null;
+
+  useEffect(() => {
+    if (!focusToken) return;
+    const unread = directoryRef.current.find((item) => item.unread);
+    if (!unread) return;
+    const key = contactKey(unread);
+    setSelectedKey(key);
+    setSearch('');
+    requestAnimationFrame(() => {
+      document.getElementById(`contact-${key}`)?.scrollIntoView({ block: 'nearest' });
+    });
+  }, [focusToken]);
+
+  const openContact = (item) => {
+    setSelectedKey(contactKey(item));
+    setDraft('');
+    if (item.unread && item.unreadIds?.length && onMarkRead) onMarkRead(item.unreadIds);
+  };
 
   const composed = draft.trim() || (selected ? stayMessage({
     name: selected.name,
@@ -209,12 +248,14 @@ export function CommunicationsPage({
                   return (
                     <div
                       key={contactKey(item)}
-                      onClick={() => {
-                        setSelectedKey(contactKey(item));
-                        setDraft('');
-                      }}
+                      id={`contact-${contactKey(item)}`}
+                      onClick={() => openContact(item)}
                       className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                        active ? 'bg-lime-50/80 border-lime-200' : 'bg-slate-50 hover:bg-slate-100/80 border-slate-100'
+                        item.unread
+                          ? 'bg-rose-50 border-rose-300 ring-1 ring-rose-200'
+                          : active
+                            ? 'bg-lime-50/80 border-lime-200'
+                            : 'bg-slate-50 hover:bg-slate-100/80 border-slate-100'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -223,7 +264,12 @@ export function CommunicationsPage({
                             {String(item.name || 'G').split(' ').map((n) => n[0]).join('').slice(0, 2)}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-xs text-slate-900 truncate">{item.name}</div>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <div className="font-bold text-xs text-slate-900 truncate">{item.name}</div>
+                              {item.unread ? (
+                                <span className="shrink-0 rounded-full bg-rose-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">Unread</span>
+                              ) : null}
+                            </div>
                             <div className="text-[10px] text-slate-400 truncate">
                               {item.hotelName || item.roomType || item.source || 'Guest'}
                             </div>
@@ -239,6 +285,9 @@ export function CommunicationsPage({
                       <div className="mt-2 pl-10 space-y-0.5 text-[11px] text-slate-500">
                         {item.phone ? <div>{item.phone}</div> : null}
                         {item.email ? <div className="truncate">{item.email}</div> : null}
+                        {item.unread && item.lastText ? (
+                          <div className="pt-1 text-xs font-semibold text-rose-700 line-clamp-2">{item.lastText}</div>
+                        ) : null}
                       </div>
                     </div>
                   );
@@ -282,6 +331,13 @@ export function CommunicationsPage({
                     actions={['whatsapp', 'email', 'call', 'sms']}
                   />
                 </div>
+
+                {selected.unread && selected.lastText ? (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-rose-700">Unread message</div>
+                    <p className="mt-1 text-sm font-medium text-rose-950">{selected.lastText}</p>
+                  </div>
+                ) : null}
 
                 <div className="flex flex-wrap gap-2">
                   {CHANNELS.map((item) => (

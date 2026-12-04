@@ -25,6 +25,7 @@ const BADGE_VARIANTS = {
 
   // Housekeeping & Room Statuses
   'CLEAN': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  'CLEANED': 'bg-emerald-100 text-emerald-800 border-emerald-200',
   'CLEANING': 'bg-sky-100 text-sky-800 border-sky-200',
   'DIRTY': 'bg-rose-100 text-rose-800 border-rose-200',
   'INSPECTED': 'bg-emerald-100 text-emerald-800 border-emerald-300',
@@ -62,7 +63,7 @@ export function Badge({ children, variant, size = 'sm', className = '', dot = fa
   }[size] || 'px-2.5 py-0.5 text-xs';
 
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border ${style} ${sizeClasses} ${className}`}>
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border ${style} ${sizeClasses} ${className}`}>
       {dot && (
         <span className={`w-1.5 h-1.5 rounded-full ${dotColor || 'bg-current'}`} />
       )}

@@ -66,11 +66,11 @@ export function CalendarPage({
 
   // Filtered rooms by hotel
   const filteredRooms = useMemo(() => {
-    if (!selectedHotelName || selectedHotelName === 'ALL') {
+    if (!selectedHotelName || String(selectedHotelName) === 'ALL') {
       return rooms;
     }
     return rooms.filter(
-      r => (r.hotelName || '').toLowerCase() === selectedHotelName.toLowerCase()
+      r => (r.hotelName || '').toLowerCase() === String(selectedHotelName).toLowerCase()
     );
   }, [rooms, selectedHotelName]);
 

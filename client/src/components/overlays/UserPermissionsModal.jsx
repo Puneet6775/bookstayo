@@ -42,7 +42,7 @@ const PERMISSION_GROUPS = [
     name: 'Housekeeping & Maintenance',
     perms: [
       { id: 'housekeeping.view', label: 'View Housekeeping Board', desc: 'Can inspect cleaning status' },
-      { id: 'housekeeping.edit', label: 'Update Cleanliness', desc: 'Can mark rooms Clean, Dirty, or Inspected' },
+      { id: 'housekeeping.edit', label: 'Update Cleanliness', desc: 'Can mark rooms Dirty, Cleaning, or Cleaned' },
       { id: 'maintenance.view', label: 'View Maintenance Tickets', desc: 'Can view reported room issues' },
       { id: 'maintenance.edit', label: 'Manage Maintenance Tickets', desc: 'Can create and resolve tickets' }
     ]

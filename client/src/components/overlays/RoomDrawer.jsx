@@ -6,6 +6,13 @@ import { Button } from '../common/Button';
 import { ContactActions } from '../common/ContactActions';
 import { publicBookingId } from '../../utils/bookingDocument';
 
+function cleanlinessLabel(value) {
+  const key = String(value || '').trim().toLowerCase();
+  if (key === 'dirty' || key === 'requires inspection') return 'Dirty';
+  if (key === 'cleaning') return 'Cleaning';
+  return 'Cleaned';
+}
+
 export function RoomDrawer({
   isOpen,
   onClose,
@@ -24,15 +31,19 @@ export function RoomDrawer({
 
   useEffect(() => {
     setCleanStatus(room?.cleanliness || 'Clean');
+  }, [room?.number, room?.cleanliness]);
+
+  useEffect(() => {
     setActiveImageIdx(0);
   }, [room?.number, room?.images]);
 
   if (!isOpen || !room) return null;
 
+  const shownClean = cleanlinessLabel(cleanStatus);
+  const nextClean = shownClean === 'Dirty' ? 'Cleaning' : shownClean === 'Cleaning' ? 'Cleaned' : 'Dirty';
   const handleCleanToggle = () => {
-    const nextStatus = cleanStatus === 'Clean' ? 'Dirty' : cleanStatus === 'Dirty' ? 'Inspected' : 'Clean';
-    setCleanStatus(nextStatus);
-    if (onMarkClean) onMarkClean(room.number, nextStatus);
+    setCleanStatus(nextClean);
+    if (onMarkClean) onMarkClean(room.number, nextClean);
   };
 
   return (
@@ -319,7 +330,7 @@ export function RoomDrawer({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Cleanliness:</span>
                   <div className="flex items-center gap-2">
-                    <Badge variant={cleanStatus}>{cleanStatus}</Badge>
+                    <Badge variant={shownClean}>{shownClean}</Badge>
                     <span className="text-[11px] text-slate-400">Last cleaned: Today 8:00 AM</span>
                   </div>
                 </div>
@@ -382,7 +393,7 @@ export function RoomDrawer({
                 size="sm"
                 onClick={handleCleanToggle}
               >
-                Mark {cleanStatus === 'Clean' ? 'Dirty' : 'Clean'}
+                Mark {nextClean}
               </Button>
               <Button
                 variant="outline"

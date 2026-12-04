@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, BedDouble, Image as ImageIcon, Plus, Save, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { Button } from '../components/common/Button';
 import { showToast } from '../components/common/Toast';
-import { AMENITY_OPTIONS, normalizeAmenity } from '../../../shared/catalogue.mjs';
+import { AMENITY_OPTIONS, normalizeAmenity, normalizePlace } from '../../../shared/catalogue.mjs';
 
 function amenitySelection(values = []) {
   const selected = [];
@@ -30,6 +30,22 @@ function readImage(file, onLoad, onError) {
   const reader = new FileReader();
   reader.onload = () => onLoad(String(reader.result || ''));
   reader.readAsDataURL(file);
+}
+
+function destinationChoices(...groups) {
+  const map = new Map();
+  const add = (value) => {
+    const name = String(value || '').trim().replace(/\s+/g, ' ');
+    const key = normalizePlace(name);
+    if (key && !map.has(key)) map.set(key, name);
+  };
+  for (const group of groups) {
+    for (const item of group || []) {
+      if (item && typeof item === 'object') add(item.city || item.site?.destination);
+      else add(item);
+    }
+  }
+  return [...map.values()].sort((a, b) => a.localeCompare(b));
 }
 
 function Field({ label, children }) {
@@ -158,6 +174,16 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
   const [room, setRoom] = useState(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(!creating);
+  const [destinations, setDestinations] = useState(() => destinationChoices(hotels, [hotel ? (hotel.site?.destination || hotel.city) : '']));
+  const [addingDestination, setAddingDestination] = useState(false);
+  const [destinationDraft, setDestinationDraft] = useState('');
+  useEffect(() => {
+    let cancel = false;
+    api.getDestinations().then((result) => {
+      if (!cancel) setDestinations(destinationChoices(result.destinations || [], hotels));
+    }).catch(() => {});
+    return () => { cancel = true; };
+  }, [hotels]);
   const set = (key, value) => setForm((current) => {
     const next = { ...current, [key]: value };
     if (key === 'name' && !current.slugTouched) next.slug = slugify(value);
@@ -165,8 +191,33 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
     return next;
   });
 
+  const saveNewDestination = async () => {
+    const name = destinationDraft.trim().replace(/\s+/g, ' ');
+    if (!name) {
+      showToast.error('Enter a destination name.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await api.saveDestination(name);
+      setDestinations(destinationChoices(hotels, result.destinations || [result.name]));
+      set('destination', result.name);
+      setAddingDestination(false);
+      setDestinationDraft('');
+      showToast.success(`${result.name} is saved. You can select it for this hotel.`);
+    } catch (error) {
+      showToast.error(error.message || 'The destination could not be saved.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const saveHotel = async (event) => {
     event.preventDefault();
+    if (addingDestination) {
+      showToast.error('Save the new destination, or choose one from the list.');
+      return;
+    }
     setBusy(true);
     try {
       const payload = payloadFrom(form);
@@ -266,7 +317,48 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Hotel name"><input required className={fieldClass} value={form.name} onChange={(e) => set('name', e.target.value)} /></Field>
-          <Field label="Destination"><input required={form.allowPayAtProperty} className={fieldClass} value={form.destination} onChange={(e) => set('destination', e.target.value)} placeholder="Mussoorie" /></Field>
+          <Field label="Destination">
+            <select
+              required={form.allowPayAtProperty}
+              className={fieldClass}
+              value={addingDestination ? '__new__' : form.destination}
+              onChange={(e) => {
+                if (e.target.value === '__new__') {
+                  setAddingDestination(true);
+                  return;
+                }
+                setAddingDestination(false);
+                setDestinationDraft('');
+                set('destination', e.target.value);
+              }}
+            >
+              <option value="">Select a destination</option>
+              {destinationChoices(destinations, [form.destination]).map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+              <option value="__new__">Add new destination</option>
+            </select>
+            {addingDestination && (
+              <div className="mt-2 flex gap-2">
+                <input
+                  className={fieldClass}
+                  value={destinationDraft}
+                  autoFocus
+                  placeholder="Destination name"
+                  onChange={(e) => setDestinationDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      saveNewDestination();
+                    }
+                  }}
+                />
+                <button type="button" disabled={busy} onClick={saveNewDestination} className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60">
+                  Save
+                </button>
+              </div>
+            )}
+          </Field>
           <Field label="Website address"><input required className={fieldClass} value={form.slug} onChange={(e) => set('slug', slugify(e.target.value))} /></Field>
           <Field label="Property type"><input required className={fieldClass} value={form.propertyType} onChange={(e) => set('propertyType', e.target.value)} /></Field>
           <Field label="Address"><input className={fieldClass} value={form.address} onChange={(e) => set('address', e.target.value)} /></Field>

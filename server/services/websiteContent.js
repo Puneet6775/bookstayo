@@ -1,4 +1,6 @@
 import { defaultWebsite } from '../../shared/websiteDefaults.mjs';
+import { normalizePlace } from '../../shared/catalogue.mjs';
+import { destinationImage } from '../../shared/destinationImages.mjs';
 export { defaultWebsite };
 import { fail } from './localInventory.js';
 export function text(value,label,max=20000) {
@@ -42,6 +44,27 @@ export function validateProperty(input) {
   if(site.published&&site.allowPayAtProperty&&(!site.description||!site.policies))throw fail('Add a description and property policies before accepting online reservations.');
   return {name,address,taxRate,checkInTime:time(input.checkInTime),checkOutTime:time(input.checkOutTime),site};
 }
+export function cleanDestinationName(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+}
+
+export function destinationCatalogue(settings, hotels = []) {
+  const map = new Map();
+  const add = (value) => {
+    const name = cleanDestinationName(value);
+    const key = normalizePlace(name);
+    if (key && !map.has(key)) map.set(key, name);
+  };
+  for (const row of [...(settings?.published?.destinations || []), ...(settings?.draft?.destinations || [])]) add(row?.name);
+  for (const hotel of hotels) add(hotel?.site?.destination || hotel?.city);
+  return [...map.values()].sort((a, b) => a.localeCompare(b));
+}
+
+export function destinationEntry(name) {
+  const clean = cleanDestinationName(name);
+  return { name: clean, caption: '', image: destinationImage(clean) };
+}
+
 export function validatePackage(input) {
   const result={slug:slug(input.slug),title:text(input.title,'Title',200),destination:text(input.destination,'Destination',200),duration:text(input.duration,'Duration',100),
     price:Number(input.price),image:image(input.image),description:text(input.description,'Description'),published:input.published===true,

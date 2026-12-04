@@ -81,6 +81,8 @@ export const api = {
   getImportedContentRecord:id=>fetchJson(`/website-admin/imported/${id}`),
   saveImportedContentNotes:(id,reviewNotes)=>fetchJson(`/website-admin/imported/${id}`,{method:'PATCH',body:JSON.stringify({reviewNotes})}),
   getWebsiteAdmin:()=>fetchJson('/website-admin'),
+  getDestinations:()=>fetchJson('/website-admin/destinations'),
+  saveDestination:(name)=>fetchJson('/website-admin/destinations',{method:'POST',body:JSON.stringify({name})}),
   saveWebsiteContent:(content,publish)=>fetchJson('/website-admin/content',{method:'PUT',body:JSON.stringify({content,publish})}),
   saveWebsiteHotel:(id,data)=>fetchJson(`/website-admin/hotels/${id}`,{method:'PUT',body:JSON.stringify(data)}),
   deleteWebsiteHotel:(id)=>fetchJson(`/website-admin/hotels/${id}`,{method:'DELETE'}),
@@ -300,6 +302,7 @@ export const api = {
     return fetchJson(`/messages${query ? `?${query}` : ''}`);
   },
   sendMessage: (data) => fetchJson('/messages', { method: 'POST', body: JSON.stringify(data) }),
+  markMessageRead: (id) => fetchJson(`/messages/${encodeURIComponent(id)}/read`, { method: 'PUT' }),
   getNotifications: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return fetchJson(`/notifications${query ? `?${query}` : ''}`);

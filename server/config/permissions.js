@@ -14,7 +14,7 @@ export const ALL_PERMISSIONS = [
 
   // Housekeeping & Maintenance
   { id: 'housekeeping.view', label: 'View Housekeeping', category: 'Housekeeping', desc: 'View cleanliness board and attendants' },
-  { id: 'housekeeping.edit', label: 'Update Housekeeping', category: 'Housekeeping', desc: 'Mark rooms Clean, Dirty, or Inspected' },
+  { id: 'housekeeping.edit', label: 'Update Housekeeping', category: 'Housekeeping', desc: 'Mark rooms Dirty, Cleaning, or Cleaned' },
   { id: 'maintenance.view', label: 'View Maintenance', category: 'Maintenance', desc: 'View tickets and repair logs' },
   { id: 'maintenance.edit', label: 'Manage Maintenance', category: 'Maintenance', desc: 'Create, assign, and resolve tickets' },
 

@@ -50,3 +50,12 @@ test('a scraped one-guest cap does not limit a room that still has stock',()=>{
 test('a review flag does not hide rooms that are free on the selected dates',()=>{
  const [row]=shapeInventory([hotel],[{...room,sourceData:{importReviewPending:true}}],[],[],{checkin:'2099-01-01',checkout:'2099-01-02'});assert.equal(row.available,3);assert.equal(row.importReviewPending,true);assert.equal(row.booked,0,'Pending review must not inflate occupancy');
 });
+test('a known checkout frees the room, and dirty does not take it off sale',()=>{
+ const dirty={...room,status:'Dirty',cleanliness:'Dirty',dirtyUnits:3};
+ assert.equal(shapeInventory([hotel],[dirty],[],[],{checkin:'2099-01-02',checkout:'2099-01-03'})[0].available,3);
+ const leaving={...room,quantity:1,status:'Occupied',cleanliness:'Dirty',dirtyUnits:1,currentOccupant:{checkOut:'2099-01-02'}};
+ const stay={...b('2099-01-01','2099-01-02'),status:'CHECKED IN',roomNumber:'101'};
+ assert.equal(shapeInventory([hotel],[leaving],[],[stay],{checkin:'2099-01-02',checkout:'2099-01-03'})[0].available,1);
+ assert.equal(shapeInventory([hotel],[leaving],[],[stay],{checkin:'2099-01-01',checkout:'2099-01-02'})[0].available,0);
+ assert.equal(shapeInventory([hotel],[{...room,status:'Blocked'}],[],[],{checkin:'2099-01-01',checkout:'2099-01-02'})[0].available,0);
+});

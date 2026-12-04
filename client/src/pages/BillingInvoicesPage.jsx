@@ -57,8 +57,9 @@ export function BillingInvoicesPage({
     if (hotelFilter !== 'ALL') {
       if (inv.hotelId != null && String(inv.hotelId) !== String(hotelFilter)) return false;
     }
-    if (filter === 'PAID' && inv.status !== 'Paid') return false;
-    if (filter === 'UNPAID' && inv.status === 'Paid') return false;
+    const invoiceStatus = String(inv.status || '').toLowerCase();
+    if (filter === 'PAID' && invoiceStatus !== 'paid') return false;
+    if (filter === 'UNPAID' && invoiceStatus === 'paid') return false;
     if (search) {
       const q = search.toLowerCase();
       return (

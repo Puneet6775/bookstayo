@@ -69,7 +69,7 @@ const RoomSchema = new mongoose.Schema({
   size: { type: String, default: "32 sqm" },
   basePrice: { type: Number, required: true },
   status: { type: String, default: "Available" }, // Available, Occupied, Reserved, Dirty, Maintenance, Blocked
-  cleanliness: { type: String, default: "Clean" }, // Clean, Cleaning, Dirty, Inspected, Requires Inspection
+  cleanliness: { type: String, default: "Clean" }, // Dirty, Cleaning, Cleaned. Older Clean and Inspected values mean Cleaned.
   amenities: [{ type: String }],
   maxOcc: { type: Number, default: 2 },
   assignedAttendant: { type: String, default: "Sunita M." },

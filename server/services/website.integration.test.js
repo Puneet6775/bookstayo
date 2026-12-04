@@ -63,9 +63,9 @@ test('one database: CMS, private settings, website checkout, CRM stock and simul
   assert.equal((await call('/website/hotels?checkin=2099-01-01&checkout=2099-01-03')).data[0].roomTypes[0].available,0);
   assert.equal((await call('/website-admin/hotels/1/room-types/100',{method:'PUT',body:{...room,quantity:1},auth:token})).status,400,'Cannot reduce inventory below peak active reservations');
   const checkedOut=await call(`/bookings/${staffBooking.data.id}`,{method:'PUT',body:{status:'CHECKED OUT'},auth:token});assert.equal(checkedOut.status,200);
-  const dirty=await models.Room.findOne({hotelId:1}).lean();assert.equal(dirty.dirtyUnits,1);
-  assert.equal((await call('/website/hotels?checkin=2099-01-01&checkout=2099-01-03')).data[0].roomTypes[0].available,0,'A checkout leaves its room unavailable until cleaning');
-  const cleaned=await call('/housekeeping/room/H1-R100',{method:'PUT',body:{cleanliness:'Clean'},auth:token});assert.equal(cleaned.status,200);
+  const turned=await models.Room.findOne({hotelId:1}).lean();assert.equal(turned.cleanliness,'Dirty');assert.equal(turned.status,'Available');assert.equal(turned.dirtyUnits,0);
+  assert.equal((await call('/website/hotels?checkin=2099-01-01&checkout=2099-01-03')).data[0].roomTypes[0].available,1,'A checkout frees the room even while housekeeping still marks it dirty');
+  const cleaned=await call('/housekeeping/room/H1-R100',{method:'PUT',body:{cleanliness:'Cleaned'},auth:token});assert.equal(cleaned.status,200);
   assert.equal((await call('/website/hotels?checkin=2099-01-01&checkout=2099-01-03')).data[0].roomTypes[0].available,1);
   const trip={slug:'goa-weekend',title:'Goa Weekend',destination:'Goa',duration:'3 days',price:9000,image:'/travel/destination-beach.jpg',description:'A test getaway',itinerary:['Arrive','Explore','Depart'],inclusions:['Stay'],published:true};
   assert.equal((await call('/website-admin/trips/goa-weekend',{method:'PUT',body:trip,auth:token})).status,200);

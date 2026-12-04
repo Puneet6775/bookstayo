@@ -179,9 +179,11 @@ export function RoomsPage({
   };
 
   // Filter rooms
+  const text = (value) => String(value ?? '').trim();
+  const statusNames = [...new Set(rooms.map(r => text(r.status)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const filtered = rooms.filter(r => {
-    if (hotelFilter !== 'ALL' && r.hotelName !== hotelFilter && r.floor !== hotelFilter) return false;
-    if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+    if (text(hotelFilter) !== 'ALL' && text(r.hotelName) !== text(hotelFilter) && text(r.floor) !== text(hotelFilter)) return false;
+    if (text(statusFilter) !== 'ALL' && text(r.status) !== text(statusFilter)) return false;
     if (search) {
       const q = search.toLowerCase();
       return (
@@ -398,11 +400,7 @@ export function RoomsPage({
                 onChange={(val) => setStatusFilter(val)}
                 options={[
                   { value: 'ALL', label: 'All Statuses' },
-                  { value: 'Available', label: 'Available', badge: 'Ready' },
-                  { value: 'Occupied', label: 'Occupied' },
-                  { value: 'Reserved', label: 'Reserved' },
-                  { value: 'Dirty', label: 'Dirty' },
-                  { value: 'Maintenance', label: 'Maintenance' }
+                  ...statusNames.map(status => ({ value: status, label: status }))
                 ]}
               />
             </div>

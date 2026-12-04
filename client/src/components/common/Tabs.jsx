@@ -13,7 +13,7 @@ export function Tabs({ tabs, activeTab, onChange, size = 'sm', className = '' })
           <button
             key={id}
             onClick={() => onChange(id)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 font-medium rounded-lg transition-all duration-150 ${
+            className={`flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-medium rounded-lg transition-all duration-150 ${
               size === 'sm' ? 'text-xs' : 'text-sm'
             } ${
               isActive

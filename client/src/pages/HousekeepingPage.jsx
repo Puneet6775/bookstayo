@@ -18,6 +18,13 @@ import {
   Filter
 } from 'lucide-react';
 
+function cleanlinessLabel(value) {
+  const key = String(value || '').trim().toLowerCase();
+  if (key === 'dirty' || key === 'requires inspection') return 'Dirty';
+  if (key === 'cleaning') return 'Cleaning';
+  return 'Cleaned';
+}
+
 export function HousekeepingPage({
   housekeeping = {},
   rooms = [],
@@ -121,17 +128,17 @@ export function HousekeepingPage({
   const filteredRooms = useMemo(() => {
     return enrichedRooms.filter((room) => {
       // Hotel filter
-      if (activeHotel && activeHotel !== 'ALL') {
-        if ((room.hotelName || '').toLowerCase() !== activeHotel.toLowerCase()) {
+      if (activeHotel && String(activeHotel) !== 'ALL') {
+        if ((room.hotelName || '').toLowerCase() !== String(activeHotel).toLowerCase()) {
           return false;
         }
       }
       // Cleanliness status filter
       if (statusFilter !== 'ALL') {
-        const clean = (room.cleanliness || 'Clean').toUpperCase();
-        if (statusFilter === 'DIRTY' && clean !== 'DIRTY' && clean !== 'REQUIRES INSPECTION') return false;
+        const clean = cleanlinessLabel(room.cleanliness).toUpperCase();
+        if (statusFilter === 'DIRTY' && clean !== 'DIRTY') return false;
         if (statusFilter === 'CLEANING' && clean !== 'CLEANING') return false;
-        if (statusFilter === 'CLEAN' && clean !== 'CLEAN' && clean !== 'INSPECTED') return false;
+        if (statusFilter === 'CLEAN' && clean !== 'CLEANED') return false;
       }
       // Occupancy filter
       if (occupancyFilter === 'OCCUPIED' && !room.guestInfo) return false;
@@ -150,13 +157,9 @@ export function HousekeepingPage({
     }
   };
 
-  const cleanCount = enrichedRooms.filter(
-    (r) => r.cleanliness === 'Clean' || r.cleanliness === 'Inspected' || !r.cleanliness
-  ).length;
-  const dirtyCount = enrichedRooms.filter(
-    (r) => r.cleanliness === 'Dirty' || r.cleanliness === 'Requires Inspection'
-  ).length;
-  const cleaningCount = enrichedRooms.filter((r) => r.cleanliness === 'Cleaning').length;
+  const cleanCount = enrichedRooms.filter((r) => cleanlinessLabel(r.cleanliness) === 'Cleaned').length;
+  const dirtyCount = enrichedRooms.filter((r) => cleanlinessLabel(r.cleanliness) === 'Dirty').length;
+  const cleaningCount = enrichedRooms.filter((r) => cleanlinessLabel(r.cleanliness) === 'Cleaning').length;
   const occupiedCount = enrichedRooms.filter((r) => !!r.guestInfo).length;
 
   return (
@@ -190,7 +193,7 @@ export function HousekeepingPage({
           <div className="text-2xl font-black text-sky-800 mt-1">{cleaningCount}</div>
         </div>
         <div className="p-4 bg-emerald-50 border border-emerald-200/70 rounded-2xl">
-          <div className="text-[10px] uppercase font-bold text-emerald-600">Inspected / Clean</div>
+          <div className="text-[10px] uppercase font-bold text-emerald-600">Cleaned</div>
           <div className="text-2xl font-black text-emerald-800 mt-1">{cleanCount}</div>
         </div>
         <div className="p-4 bg-lime-50 border border-lime-200/70 rounded-2xl">
@@ -235,17 +238,22 @@ export function HousekeepingPage({
         <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
           {/* Cleanliness Pill Tabs */}
           <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-bold">
-            {['ALL', 'DIRTY', 'CLEANING', 'CLEAN'].map((st) => (
+            {[
+              { id: 'ALL', label: 'All Cleanliness' },
+              { id: 'DIRTY', label: 'Dirty' },
+              { id: 'CLEANING', label: 'Cleaning' },
+              { id: 'CLEAN', label: 'Cleaned' }
+            ].map((st) => (
               <button
-                key={st}
-                onClick={() => setStatusFilter(st)}
+                key={st.id}
+                onClick={() => setStatusFilter(st.id)}
                 className={`px-2.5 py-1 rounded-lg transition-all ${
-                  statusFilter === st
+                  statusFilter === st.id
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                {st === 'ALL' ? 'All Cleanliness' : st}
+                {st.label}
               </button>
             ))}
           </div>
@@ -347,8 +355,8 @@ export function HousekeepingPage({
                           </p>
                         )}
                       </div>
-                      <Badge variant={room.cleanliness || 'CLEAN'} size="sm">
-                        {room.cleanliness || 'Clean'}
+                      <Badge variant={cleanlinessLabel(room.cleanliness)} size="sm">
+                        {cleanlinessLabel(room.cleanliness)}
                       </Badge>
                     </div>
 
@@ -464,10 +472,8 @@ export function HousekeepingPage({
                       Update Cleanliness:
                     </div>
                     <div className="grid grid-cols-3 gap-1">
-                      {['Dirty', 'Cleaning', 'Inspected'].map((status) => {
-                        const isCurrent =
-                          (room.cleanliness || 'Clean').toLowerCase() === status.toLowerCase() ||
-                          (status === 'Inspected' && (room.cleanliness || '').toLowerCase() === 'clean');
+                      {['Dirty', 'Cleaning', 'Cleaned'].map((status) => {
+                        const isCurrent = cleanlinessLabel(room.cleanliness) === status;
 
                         return (
                           <button

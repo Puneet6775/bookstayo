@@ -44,8 +44,8 @@ export function HousekeepingRealtimeCard({ housekeeping = null, isLoading = fals
             <div className="text-xl font-black text-sky-600 mt-0.5">{housekeeping.cleaning || housekeeping.inProgress || 0}</div>
           </div>
           <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-100/60">
-            <span className="text-[10px] font-medium text-slate-500">Inspected</span>
-            <div className="text-xl font-black text-emerald-600 mt-0.5">{housekeeping.inspected || 0}</div>
+            <span className="text-[10px] font-medium text-slate-500">Cleaned</span>
+            <div className="text-xl font-black text-emerald-600 mt-0.5">{housekeeping.cleaned ?? housekeeping.inspected ?? 0}</div>
           </div>
         </div>
 

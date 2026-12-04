@@ -9,7 +9,7 @@ export function Header({
   onOpenNotifications,
   onOpenMessages,
   unreadNotifs = 3,
-  unreadMsgs = 2,
+  unreadMsgs = 0,
   adminUser = null,
   onOpenProfile,
   onLogout,
@@ -155,7 +155,7 @@ export function Header({
         >
           <MessageSquare className="w-4 h-4" />
           {unreadMsgs > 0 && (
-            <span className="absolute top-1 right-1 w-3.5 h-3.5 bg-amber-500 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center ring-2 ring-white">
+            <span className="absolute top-1 right-1 w-3.5 h-3.5 bg-rose-600 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center ring-2 ring-white">
               {unreadMsgs}
             </span>
           )}

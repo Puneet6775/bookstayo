@@ -40,7 +40,15 @@ export function shapeInventory(hotels, rawRooms, controls, bookings, dates) {
       const quantity = members.reduce((n,r) => n + (r.quantity ?? 1), 0);
       const relevant = bookings.filter(b => Number(b.hotelId) === Number(hotel.hotelId) && !['CANCELLED','CHECKED OUT','NO SHOW'].includes(b.status) && !holdLapsed(b)
         && (b.roomType === type || members.some(r=>r.number === b.roomNumber)) && b.checkIn < window.checkout && b.checkOut > window.checkin);
-      const blocked = members.reduce((n,r) => n + ((['Blocked','Maintenance','Dirty'].includes(r.status) || (r.status==='Occupied'&&!relevant.some(b=>b.roomNumber===r.number||b.roomType===type)&&!(r.currentOccupant?.checkOut&&r.currentOccupant.checkOut<=window.checkin))) ? (r.quantity??1) : Math.min(r.quantity??1,Math.max(0,Number(r.dirtyUnits)||0))),0);
+      // A dirty or cleaning room stays on sale. Maintenance, a manual block, or a guest still in house is what removes a unit.
+      const blocked = members.reduce((n, r) => {
+        const qty = r.quantity ?? 1;
+        if (['Blocked', 'Maintenance'].includes(r.status)) return n + qty;
+        const turnsOver = r.currentOccupant?.checkOut && r.currentOccupant.checkOut <= window.checkin;
+        const covered = relevant.some((b) => b.roomNumber === r.number || b.roomType === type);
+        if (r.status === 'Occupied' && !covered && !turnsOver) return n + qty;
+        return n;
+      }, 0);
       // Compute peak occupied inventory per night, so successive reservations don't add together.
       const peak = Math.max(0, ...eachNight(window.checkin, window.checkout).map(n => relevant.filter(b => b.checkIn <= n.date && n.date < b.checkOut && (!control?.inventorySetAt || new Date(b.createdAt) > new Date(control.inventorySetAt))).reduce((sum,b)=>sum+Math.max(1,Number(b.quantity)||1),0)));
       const shaped = applyControlToRoom({ ...members[0], number:`H${hotel.hotelId}-R${optionValueId}`, hotelId:hotel.hotelId,

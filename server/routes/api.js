@@ -145,6 +145,13 @@ const lockStockMutation = (req,res,next) => {
 };
 router.use(lockStockMutation);
 
+function cleanlinessLabel(value) {
+  const key = String(value || '').trim().toLowerCase();
+  if (key === 'dirty' || key === 'requires inspection') return 'Dirty';
+  if (key === 'cleaning') return 'Cleaning';
+  return 'Cleaned';
+}
+
 router.get('/dashboard/summary', requireAuth, requirePermission('dashboard.view'), async (req, res) => {
   try {
     const isSuper = isSuperadminRole(req.admin.role);
@@ -358,10 +365,9 @@ router.get('/dashboard/summary', requireAuth, requirePermission('dashboard.view'
       .slice(0, 8);
 
     // Housekeeping status breakdown
-    const cleanCount = rooms.filter(r => r.cleanliness === 'Clean' || r.cleanliness === 'CLEAN').length;
-    const dirtyCount = rooms.filter(r => r.cleanliness === 'Dirty' || r.cleanliness === 'DIRTY').length;
-    const cleaningCount = rooms.filter(r => r.cleanliness === 'Cleaning' || r.cleanliness === 'CLEANING').length;
-    const inspectedCount = rooms.filter(r => r.cleanliness === 'Inspected' || r.cleanliness === 'INSPECTED').length;
+    const cleanCount = rooms.filter(r => cleanlinessLabel(r.cleanliness) === 'Cleaned').length;
+    const dirtyCount = rooms.filter(r => cleanlinessLabel(r.cleanliness) === 'Dirty').length;
+    const cleaningCount = rooms.filter(r => cleanlinessLabel(r.cleanliness) === 'Cleaning').length;
 
     res.json({
       scopeHotelId,
@@ -397,13 +403,15 @@ router.get('/dashboard/summary', requireAuth, requirePermission('dashboard.view'
       todaysBookings,
       housekeeping: {
         clean: cleanCount,
+        cleaned: cleanCount,
         dirty: dirtyCount,
         inProgress: cleaningCount,
-        inspected: inspectedCount,
+        cleaning: cleaningCount,
+        inspected: cleanCount,
         roomsList: rooms.slice(0, 15).map(r => ({
           room: r.number,
           staff: r.assignedAttendant || 'Housekeeping Attendant',
-          status: (r.cleanliness || 'CLEAN').toUpperCase(),
+          status: cleanlinessLabel(r.cleanliness).toUpperCase(),
           type: r.type,
           hotelName: r.hotelName || ''
         }))
@@ -916,14 +924,31 @@ router.put('/bookings/:id', requireAuth, requirePermission('bookings.edit'), asy
       await Room.findOneAndUpdate({hotelId:booking.hotelId,...(specific?{number:booking.roomNumber}:{type:booking.roomType,retired:{$ne:true}})},{$set:{status:'Occupied',currentOccupant:{guestId:booking.guestId,name:booking.guest,resId:booking.id,code:booking.code||'',checkIn:booking.checkIn,checkOut:booking.checkOut}}});
     }
     if(statusChange==='CHECKED OUT'&&previousStatus!=='CHECKED OUT') {
-      let remaining=Math.max(1,Number(booking.quantity)||1);
-      const units=await Room.find({hotelId:booking.hotelId,type:booking.roomType,retired:{$ne:true}}).sort({number:1});
-      for(const unit of units) {
-        if(remaining<=0)break;
-        const capacity=unit.quantity??1,dirty=Math.min(capacity,Math.max(0,unit.dirtyUnits||0)),added=Math.min(remaining,capacity-dirty);
-        unit.dirtyUnits=dirty+added;unit.cleanliness='Dirty';unit.status=unit.dirtyUnits>=capacity?'Dirty':'Available';unit.currentOccupant=undefined;
-        await unit.save();remaining-=added;
+      const assigned = booking.roomNumber && booking.roomNumber !== 'Unassigned'
+        ? await Room.findOne({ hotelId: booking.hotelId, number: booking.roomNumber, retired: { $ne: true } })
+        : null;
+      const units = assigned
+        ? [assigned]
+        : await Room.find({ hotelId: booking.hotelId, type: booking.roomType, retired: { $ne: true } }).sort({ number: 1 });
+      let remaining = Math.max(1, Number(booking.quantity) || 1);
+      const ops = [];
+      for (const unit of units) {
+        if (remaining <= 0) break;
+        const capacity = Math.max(1, unit.quantity ?? 1);
+        const freed = Math.min(remaining, capacity);
+        const status = unit.status === 'Maintenance' || unit.status === 'Blocked' ? unit.status : 'Available';
+        ops.push({
+          updateOne: {
+            filter: { _id: unit._id },
+            update: {
+              $set: { cleanliness: 'Dirty', status, dirtyUnits: 0 },
+              $unset: { currentOccupant: '' }
+            }
+          }
+        });
+        remaining -= freed;
       }
+      if (ops.length) await Room.bulkWrite(ops);
     }
 
     await logAudit(req.admin.name, statusChange || 'BOOKING UPDATED', `${booking.id} (${booking.guest})`, booking.hotelId, booking.hotelName);
@@ -3043,13 +3068,12 @@ router.get('/housekeeping', requireAuth, requirePermission('housekeeping.view'),
       rooms = rooms.filter(r => r.hotelId != null && Number(r.hotelId) === scopeHotelId);
     }
 
-    const clean = rooms.filter(r => r.cleanliness === 'Clean' || r.cleanliness === 'CLEAN').length;
-    const dirty = rooms.filter(r => r.cleanliness === 'Dirty' || r.cleanliness === 'DIRTY').length;
-    const cleaning = rooms.filter(r => r.cleanliness === 'Cleaning' || r.cleanliness === 'CLEANING').length;
-    const inspected = rooms.filter(r => r.cleanliness === 'Inspected' || r.cleanliness === 'INSPECTED').length;
+    const cleaned = rooms.filter(r => cleanlinessLabel(r.cleanliness) === 'Cleaned').length;
+    const dirty = rooms.filter(r => cleanlinessLabel(r.cleanliness) === 'Dirty').length;
+    const cleaning = rooms.filter(r => cleanlinessLabel(r.cleanliness) === 'Cleaning').length;
 
     res.json({
-      summary: { clean, dirty, cleaning, inspected, total: rooms.length },
+      summary: { clean: cleaned, cleaned, dirty, cleaning, inspected: cleaned, total: rooms.length },
       rooms,
       staff
     });
@@ -3063,10 +3087,14 @@ router.put('/housekeeping/room/:number',requireAuth,requirePermission('housekeep
     const scope=resolveHotelScope(req);
     const group=(await getMappedRooms()).find(r=>r.number===req.params.number&&(scope===null||r.hotelId===scope));
     if(!group)return res.status(404).json({error:'Room type not found or access denied.'});
-    const changes={cleanliness:req.body.cleanliness||'Clean'};
+    const changes={cleanliness:req.body.cleanliness||'Cleaned'};
     if(req.body.attendant)changes.assignedAttendant=req.body.attendant;
-    if(req.body.status && group.status!=='Occupied')changes.status=req.body.status;
-    if(['Clean','Inspected'].includes(changes.cleanliness)){changes.dirtyUnits=0;if(!req.body.status)changes.status='Available';}
+    const ready=['Clean','Cleaned','Inspected'].includes(changes.cleanliness);
+    if(req.body.status && req.body.status!=='Dirty' && group.status!=='Occupied')changes.status=req.body.status;
+    if(ready){
+      changes.dirtyUnits=0;
+      if(!['Occupied','Maintenance','Blocked'].includes(group.status))changes.status='Available';
+    }
     await Room.updateMany({hotelId:group.hotelId,type:group.type,retired:{$ne:true}},{$set:changes});
     await logAudit(req.admin.name,'HOUSEKEEPING UPDATED',group.type,group.hotelId,group.hotelName);
     res.json({...group,...changes});
@@ -3296,6 +3324,19 @@ router.get('/messages', requireAuth, requirePermission('communications.view'), a
     const scopeHotelId = resolveHotelScope(req);
     const msgs = await GuestMessage.find(scopeHotelId ? { hotelId: scopeHotelId } : {}).sort({ createdAt: -1 });
     res.json(msgs);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/messages/:id/read', requireAuth, requirePermission('communications.view'), async (req, res) => {
+  try {
+    const scopeHotelId = resolveHotelScope(req);
+    const query = { id: req.params.id };
+    if (scopeHotelId) query.hotelId = scopeHotelId;
+    const msg = await GuestMessage.findOneAndUpdate(query, { $set: { unread: false } }, { new: true });
+    if (!msg) return res.status(404).json({ error: 'Message not found' });
+    res.json({ id: msg.id, unread: false });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

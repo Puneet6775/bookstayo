@@ -203,20 +203,11 @@ export function Select({
 
   const selectValue = (val) => {
     if (onChange) {
-      // Fire simulated event for dual compatibility with both onChange(val) and onChange(e => e.target.value)
-      let dualVal = val;
-      if (typeof val === 'string') {
-        dualVal = new String(val);
-        dualVal.target = { name: name || id || '', value: val };
-      } else if (typeof val === 'number') {
-        dualVal = new Number(val);
-        dualVal.target = { name: name || id || '', value: val };
-      }
-      const syntheticEvent = {
-        target: { name: name || id || '', value: val },
-        currentTarget: { name: name || id || '', value: val }
-      };
-      onChange(dualVal, syntheticEvent);
+      const value = typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean' ? val : String(val ?? '');
+      onChange(value, {
+        target: { name: name || id || '', value },
+        currentTarget: { name: name || id || '', value }
+      });
     }
     setIsOpen(false);
   };
@@ -309,7 +300,7 @@ export function Select({
       {/* Floating Options Dropdown Menu */}
       {isOpen && (
         <div
-          className={`absolute left-0 right-0 z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+          className={`absolute left-0 z-50 min-w-full w-max max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
             dropdownPosition === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } ${menuClassName}`}
           role="listbox"
@@ -379,7 +370,7 @@ export function Select({
                         <opt.icon className="w-4 h-4 text-slate-400 shrink-0" />
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="truncate flex items-center gap-1.5">
+                        <div className="whitespace-normal flex items-center gap-1.5">
                           <span className={isSelected ? 'text-lime-950 font-bold' : 'text-slate-900 font-semibold'}>
                             {opt.label}
                           </span>

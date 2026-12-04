@@ -22,8 +22,8 @@ export function Card({
       } ${className}`}
     >
       {(title || badge || action) && (
-        <div className={`p-5 pb-4 border-b border-slate-50 flex items-center justify-between gap-3 ${headerClassName}`}>
-          <div className="flex items-center gap-2.5">
+        <div className={`relative z-20 p-5 pb-4 border-b border-slate-50 flex flex-wrap items-center justify-between gap-3 ${headerClassName}`}>
+          <div className="flex items-center gap-2.5 min-w-0">
             {title && (
               <div>
                 <h3 className="font-bold text-slate-800 text-base leading-snug">{title}</h3>
@@ -32,7 +32,7 @@ export function Card({
             )}
             {badge}
           </div>
-          {action && <div className="flex items-center gap-2">{action}</div>}
+          {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
         </div>
       )}
       <div className={`p-5 ${bodyClassName}`}>

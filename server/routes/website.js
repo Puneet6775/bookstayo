@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { Hotel, Room, Booking, Lead, WebsiteSettings, TravelPackage, AuditLog, RoomControl, ImportedContent, MigrationBatch } from '../models/index.js';
 import { requireAuth, requireSuperadmin, requirePermission, isSuperadminRole, resolveHotelScope } from '../middleware/auth.js';
 import { inventory, localHotels, typeId, withInventoryLock, fail, stayWindow, peakOccupancy } from '../services/localInventory.js';
-import { defaultWebsite, validateWebsite, validateProperty, validatePackage, text, list, image } from '../services/websiteContent.js';
+import { defaultWebsite, validateWebsite, validateProperty, validatePackage, text, list, image, cleanDestinationName, destinationCatalogue, destinationEntry } from '../services/websiteContent.js';
 import { guestDetails, publicQuote, quoteView, reserveWebsite, startWebsitePayment, confirmWebsitePayment, cancelWebsitePayment } from '../services/websiteBooking.js';
 import { composeConcierge } from '../services/concierge.js';
 import guestAccountRouter from './guestAccount.js';
 import { partnerRegistration, partnerLeadFields } from '../services/websiteContact.js';
-import { matchesPlace, normalizeAmenity } from '../../shared/catalogue.mjs';
+import { matchesPlace, normalizeAmenity, normalizePlace } from '../../shared/catalogue.mjs';
 import { textGuest } from '../services/msg91.js';
 import { findBookingByReference, isBookingReference, publicBookingId } from '../services/bookingCode.js';
 const router=Router();
@@ -121,6 +121,33 @@ router.get('/website-admin',requirePermission('hotel_settings.view'),run(async(r
   res.json({hotels:hotels.map(h=>({hotelId:h.hotelId,name:h.name,address:h.address,taxRate:h.taxRate,checkInTime:h.checkInTime,checkOutTime:h.checkOutTime,site:{...h.site,galleryCategories:h.site?.galleryCategories??h.sourceData?.galleryCategories??[]}})),
     rooms:rooms.filter(r=>scope===null||r.hotelId===scope).map(r=>{const control=controls.find(c=>c.hotelId===r.hotelId&&(c.optionValueId===r.optionValueId||c.roomType===r.type));return {hotelId:r.hotelId,number:r.number,type:r.type,optionValueId:r.optionValueId??typeId(r.type),quantity:control?.totalRooms??r.quantity??1,basePrice:control?.weekdayRate??r.basePrice,weekendRate:control?.weekendRate??r.basePrice,maxOcc:r.maxOcc,images:r.images||[],reviewRequired:r.importReviewPending===true};}),
     ...(isSuperadminRole(req.admin.role)?{content:{...defaultWebsite,...settings?.draft},publishedAt:settings?.publishedAt,trips}:{})});
+}));
+router.get('/website-admin/destinations',requirePermission('hotel_settings.view'),run(async(req,res)=>{
+  const [settings,hotels]=await Promise.all([WebsiteSettings.findOne({key:'main'}).select('draft.destinations published.destinations').lean(),Hotel.find({hotelId:{$ne:null}}).select('site.destination').lean()]);
+  res.json({destinations:destinationCatalogue(settings,hotels)});
+}));
+router.post('/website-admin/destinations',requirePermission('hotel_settings.edit'),run(async(req,res)=>{
+  const name=cleanDestinationName(req.body?.name);
+  if(!name||name.length>80)throw fail('Enter a destination name.');
+  if(!/^[\p{L}\p{M}0-9][\p{L}\p{M}0-9 '&.,-]{0,79}$/u.test(name))throw fail('Use letters and numbers for the destination name.');
+  const settings=await WebsiteSettings.findOne({key:'main'}).lean();
+  const hotels=await Hotel.find({hotelId:{$ne:null}}).select('site.destination').lean();
+  const existing=destinationCatalogue(settings,hotels);
+  const match=existing.find(item=>normalizePlace(item)===normalizePlace(name));
+  if(match)return res.json({name:match,destinations:existing,created:false});
+  const entry=destinationEntry(name);
+  const draftList=settings?.draft?.destinations||defaultWebsite.destinations;
+  const publishedList=settings?.published?.destinations||draftList;
+  const nextDraft=[...draftList,entry];
+  const nextPublished=[...publishedList,entry];
+  if(!settings){
+    await WebsiteSettings.create({key:'main',draft:{...defaultWebsite,destinations:nextDraft},published:{...defaultWebsite,destinations:nextPublished},publishedAt:new Date()});
+  }else{
+    await WebsiteSettings.updateOne({key:'main'},{$set:{'draft.destinations':nextDraft,'published.destinations':nextPublished,publishedAt:new Date()}});
+  }
+  await audit(req,'DESTINATION ADDED',name);
+  const destinations=[...existing,name].sort((a,b)=>a.localeCompare(b));
+  res.status(201).json({name,destinations,created:true});
 }));
 router.put('/website-admin/content',requireSuperadmin,run(async(req,res)=>{
   const draft=validateWebsite(req.body.content),publish=req.body.publish===true;

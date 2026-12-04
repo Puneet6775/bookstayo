@@ -11,6 +11,7 @@ export function FrontDeskPage({
   bookings = [],
   rooms = [],
   onOpenCheckIn,
+  onCheckOut,
   onOpenNewBooking,
   onSelectBooking,
   onSelectRoom
@@ -18,15 +19,12 @@ export function FrontDeskPage({
   const [activeTab, setActiveTab] = useState('arrivals');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Get today's date string for date comparison (YYYY-MM-DD)
-  const today = new Date().toISOString().split('T')[0];
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   const arrivals = bookings.filter(b => b.status === 'EXPECTED');
   const inHouse = bookings.filter(b => b.status === 'CHECKED IN');
-  // Departures: checked out OR checkout date is today/past
   const departures = bookings.filter(b =>
-    b.status === 'CHECKED OUT' ||
-    (b.status === 'CHECKED IN' && b.checkOut <= today)
+    b.checkOut === today && b.status !== 'CANCELLED' && b.status !== 'NO SHOW'
   );
 
   const tabs = [
@@ -140,15 +138,15 @@ export function FrontDeskPage({
                 key={b.id}
                 className="p-5 bg-white hover:bg-slate-50/60 rounded-2xl border border-slate-200/80 shadow-2xs hover:shadow-card transition-all space-y-3 relative group"
               >
-                <div className="flex items-start justify-between">
-                  <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h4 className="font-bold text-slate-900 text-sm">{b.guest}</h4>
+                      <h4 className="font-bold text-slate-900 text-sm truncate">{b.guest}</h4>
                       {b.vip && <Badge variant="VIP GUEST" size="xs">VIP</Badge>}
                     </div>
-                    <p className="text-xs text-slate-400 font-medium">{publicBookingId(b)} • {b.source}</p>
+                    <p className="text-xs text-slate-400 font-medium whitespace-nowrap truncate">{publicBookingId(b)} • {b.source}</p>
                   </div>
-                  <Badge variant={b.status}>{b.status}</Badge>
+                  <Badge variant={b.status} className="shrink-0">{b.status}</Badge>
                 </div>
 
                 <div className="p-3 bg-slate-50 rounded-xl space-y-1.5 text-xs">
@@ -179,10 +177,13 @@ export function FrontDeskPage({
                     variant="primary"
                     size="sm"
                     className="flex-1"
-                    onClick={() => onOpenCheckIn && onOpenCheckIn(b)}
+                    onClick={() => {
+                      if (b.status === 'CHECKED IN') onCheckOut && onCheckOut(b);
+                      else onOpenCheckIn && onOpenCheckIn(b);
+                    }}
                   >
                     {b.status === 'EXPECTED' ? 'Check-In Guest' :
-                     b.status === 'CHECKED IN' ? 'Manage Stay' : 'View Details'}
+                     b.status === 'CHECKED IN' ? 'Check out' : 'View Details'}
                   </Button>
                   <Button
                     variant="outline"

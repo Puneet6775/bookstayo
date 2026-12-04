@@ -33,8 +33,9 @@ export function CheckInOutModal({
     setJustCheckedIn(false);
     setKeyCardEncoded(false);
     setRazorpayDone(false);
-    setDeskMode(!booking || booking.status === 'EXPECTED' ? 'check-in' : 'check-out');
-  }, [isOpen, booking?.id]);
+    setCollectAmount(Number(booking?.balance) || 0);
+    setDeskMode(!booking || booking.status === 'EXPECTED' ? 'check-in' : booking.status === 'CHECKED OUT' ? 'settled' : 'check-out');
+  }, [isOpen, booking?.id, booking?.status, booking?.balance]);
 
   if (!isOpen) return null;
 
@@ -55,25 +56,38 @@ export function CheckInOutModal({
     }
   };
 
-  const handleCheckOutSubmit = async () => {
-    setLoading(true);
-    try {
-      if (onConfirmCheckOut) {
-        await onConfirmCheckOut(booking);
-      }
+  const handleCheckOutSubmit = () => {
+    if (onConfirmCheckOut) onConfirmCheckOut(booking);
+    onClose();
+    showToast.success(`${booking?.guest || 'Guest'} is checked out.`);
+  };
+
+  const recordBalance = (paid) => {
+    const due = Number(booking?.balance) || 0;
+    const amount = Number(collectAmount) || 0;
+    if (!paid) {
+      showToast.success(due > 0 ? 'The balance stays outstanding.' : 'Nothing is outstanding.');
       onClose();
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+      return;
     }
+    if (!(amount > 0)) {
+      showToast.error('Enter the amount that was paid.');
+      return;
+    }
+    if (amount > due + 0.001) {
+      showToast.error('That is more than the balance due.');
+      return;
+    }
+    if (onLogPayment) onLogPayment(booking.id, amount, paymentMode || 'Cash');
+    showToast.success(`₹${amount.toLocaleString('en-IN')} recorded as paid.`);
+    onClose();
   };
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={isCheckInMode ? `Guest Check-In Desk` : `Guest Check-Out & Folio Settlement`}
+      title={isCheckInMode ? 'Guest Check-In Desk' : deskMode === 'settled' ? 'Checked-out stay' : 'Guest Check-Out'}
       subtitle={booking ? `${booking.guest} • ${publicBookingId(booking)} • ${booking.hotelName || ''} ${booking.roomNumber && booking.roomNumber !== 'Unassigned' ? `• Room ${booking.roomNumber}` : `• ${booking.roomType || 'Unassigned'}`}` : 'Front Desk Operation'}
       maxWidth="max-w-xl"
     >
@@ -219,37 +233,63 @@ export function CheckInOutModal({
             </div>
           </div>
         ) : (
-          /* Check-Out Steps */
           <div className="space-y-4">
             <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500">Total Room Tariff & Tax</span>
-                <span className="font-bold text-slate-900">₹{(booking?.amount || 14500).toLocaleString('en-IN')}</span>
+                <span className="text-slate-500">Total</span>
+                <span className="font-bold text-slate-900">₹{Number(booking?.amount || 0).toLocaleString('en-IN')}</span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500">Paid Amount</span>
-                <span className="font-bold text-emerald-600">₹{(booking?.paidAmount || 14500).toLocaleString('en-IN')}</span>
+                <span className="text-slate-500">Paid</span>
+                <span className="font-bold text-emerald-600">₹{Number(booking?.paidAmount || 0).toLocaleString('en-IN')}</span>
               </div>
               <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-sm">
-                <span className="font-bold text-slate-800">Outstanding Balance</span>
-                <span className="font-bold text-slate-900">₹{(booking?.balance || 0).toLocaleString('en-IN')}</span>
+                <span className="font-bold text-slate-800">Outstanding balance</span>
+                <span className="font-bold text-slate-900">₹{Number(booking?.balance || 0).toLocaleString('en-IN')}</span>
               </div>
             </div>
 
-            <div className="p-4 bg-sky-50/50 border border-sky-100 rounded-2xl text-xs text-sky-800">
-              ✓ Room {booking?.roomNumber} key card returned. Room will be automatically flagged as <b>DIRTY</b> for housekeeping dispatch.
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <Button variant="outline" onClick={onClose}>Cancel</Button>
-              <Button
-                variant="danger"
-                disabled={loading}
-                onClick={handleCheckOutSubmit}
-              >
-                {loading ? 'Processing...' : 'Confirm Checkout & Print Folio'}
-              </Button>
-            </div>
+            {deskMode === 'settled' ? (
+              <>
+                {Number(booking?.balance) > 0 ? (
+                  <div className="p-4 bg-amber-50/70 border border-amber-200/70 rounded-2xl space-y-3">
+                    <div className="text-xs font-bold text-amber-950">This stay is already checked out. Record what was collected.</div>
+                    <label className="block text-xs font-semibold text-slate-600">
+                      Amount
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={collectAmount}
+                        onChange={(event) => setCollectAmount(event.target.value)}
+                        className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
+                      />
+                    </label>
+                    <div className="flex gap-2">
+                      <Button variant="primary" size="sm" className="flex-1" onClick={() => recordBalance(true)}>Paid</Button>
+                      <Button variant="outline" size="sm" className="flex-1" onClick={() => recordBalance(false)}>Not paid</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl text-xs font-semibold text-emerald-800">
+                    Nothing is outstanding on this stay.
+                  </div>
+                )}
+                <div className="flex justify-end pt-3 border-t border-slate-100">
+                  <Button variant="outline" onClick={onClose}>Close</Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="p-4 bg-sky-50/50 border border-sky-100 rounded-2xl text-xs text-sky-800">
+                  The room is marked dirty for housekeeping as soon as you check out.
+                </div>
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                  <Button variant="outline" onClick={onClose}>Cancel</Button>
+                  <Button variant="danger" onClick={handleCheckOutSubmit}>Check out</Button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>

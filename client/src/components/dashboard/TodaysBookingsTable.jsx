@@ -6,13 +6,13 @@ import { TodaysBookingsTableSkeleton } from '../common/Skeleton';
 import { publicBookingId } from '../../utils/bookingDocument';
 
 export function TodaysBookingsTable({ bookings = [], isLoading = false, onSelectBooking, onSelectRoom }) {
-  if (isLoading) {
-    return <TodaysBookingsTableSkeleton />;
-  }
-
   const [activeTab, setActiveTab] = useState('Arrivals Only');
   const [page, setPage] = useState(1);
   const pageSize = 6;
+
+  if (isLoading) {
+    return <TodaysBookingsTableSkeleton />;
+  }
 
   const tabs = [
     { id: 'Arrivals Only', label: 'Arrivals Only' },
@@ -36,8 +36,8 @@ export function TodaysBookingsTable({ bookings = [], isLoading = false, onSelect
 
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const filtered = bookings.filter(b => {
-    if (activeTab === 'Arrivals Only') return b.checkIn === today || b.status === 'EXPECTED';
-    if (activeTab === 'Departures') return b.checkOut === today || b.status === 'CHECKED OUT';
+    if (activeTab === 'Arrivals Only') return b.checkIn === today;
+    if (activeTab === 'Departures') return b.checkOut === today;
     if (activeTab === 'In-House') return b.status === 'CHECKED IN';
     return true;
   });

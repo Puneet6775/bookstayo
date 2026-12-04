@@ -64,30 +64,45 @@ export function BookingsPage({
     }
   }
 
-  const hotelNames = hotels.length
-    ? hotels.map(h => h.name).filter(Boolean)
-    : [...new Set(bookings.map(b => b.hotelName).filter(Boolean))];
+  const text = (value) => String(value ?? '').trim();
+  const same = (left, right) => text(left).toLowerCase() === text(right).toLowerCase();
+  const hotelNames = [...new Set([
+    ...hotels.map(h => h.name),
+    ...bookings.map(b => b.hotelName)
+  ].map(text).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const sourceNames = [...new Set(bookings.map(b => text(b.source)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const paymentNames = [...new Set(bookings.map(b => text(b.paymentStatus)).filter(Boolean))];
+  const paymentLabel = (status) => {
+    const key = text(status).toUpperCase();
+    if (key === 'PAID') return 'Paid';
+    if (key === 'PENDING') return 'Unpaid';
+    if (key === 'PARTIAL') return 'Partial';
+    if (key === 'FAILED') return 'Failed';
+    return text(status);
+  };
 
-  const tabs = [
-    { id: 'ALL', label: 'All Bookings', count: bookings.length },
-    { id: 'CHECKED IN', label: 'Checked In', count: bookings.filter(b => b.status === 'CHECKED IN').length },
-    { id: 'EXPECTED', label: 'Expected', count: bookings.filter(b => b.status === 'EXPECTED').length },
-    { id: 'CHECKED OUT', label: 'Checked Out', count: bookings.filter(b => b.status === 'CHECKED OUT').length },
-    { id: 'NO SHOW', label: 'No Show', count: bookings.filter(b => b.status === 'NO SHOW').length },
-  ];
-
-  const filtered = bookings.filter(b => {
-    if (activeTab !== 'ALL' && b.status !== activeTab) return false;
-    if (sourceFilter !== 'ALL' && b.source !== sourceFilter) return false;
-    if (hotelFilter !== 'ALL' && b.hotelName !== hotelFilter) return false;
-    if (paymentFilter !== 'ALL' && b.paymentStatus !== paymentFilter) return false;
-    if (search) {
-      const q = search.toLowerCase();
-      return [b.guest, b.code, b.id, b.roomNumber, b.phone, b.email, b.hotelName, b.roomType]
-        .some(v => String(v || '').toLowerCase().includes(q));
-    }
-    return true;
+  const matchesSearch = (booking) => {
+    if (!search) return true;
+    const q = search.toLowerCase();
+    return [booking.guest, booking.code, booking.id, booking.roomNumber, booking.phone, booking.email, booking.hotelName, booking.roomType]
+      .some(v => String(v || '').toLowerCase().includes(q));
+  };
+  const narrowed = bookings.filter(b => {
+    if (text(sourceFilter) !== 'ALL' && !same(b.source, sourceFilter)) return false;
+    if (text(hotelFilter) !== 'ALL' && !same(b.hotelName, hotelFilter)) return false;
+    if (text(paymentFilter) !== 'ALL' && text(b.paymentStatus).toUpperCase() !== text(paymentFilter).toUpperCase()) return false;
+    return matchesSearch(b);
   });
+  const tabs = [
+    { id: 'ALL', label: 'All Bookings', count: narrowed.length },
+    { id: 'CHECKED IN', label: 'Checked In', count: narrowed.filter(b => text(b.status) === 'CHECKED IN').length },
+    { id: 'EXPECTED', label: 'Expected', count: narrowed.filter(b => text(b.status) === 'EXPECTED').length },
+    { id: 'CHECKED OUT', label: 'Checked Out', count: narrowed.filter(b => text(b.status) === 'CHECKED OUT').length },
+    { id: 'NO SHOW', label: 'No Show', count: narrowed.filter(b => text(b.status) === 'NO SHOW').length },
+  ];
+  const filtered = text(activeTab) === 'ALL'
+    ? narrowed
+    : narrowed.filter(b => text(b.status) === text(activeTab));
 
   return (
     <div className="space-y-6 pb-12">
@@ -128,21 +143,12 @@ export function BookingsPage({
             {/* Source dropdown */}
             <Select
               size="sm"
-              className="!w-36 shrink-0"
+              className="!w-48 shrink-0"
               value={sourceFilter}
               onChange={val => setSourceFilter(val)}
               options={[
                 { value: 'ALL', label: 'All Sources' },
-                { value: 'Direct', label: 'Direct' },
-                { value: 'Booking.com', label: 'Booking.com' },
-                { value: 'Agoda', label: 'Agoda' },
-                { value: 'Expedia', label: 'Expedia' },
-                { value: 'Walk-in', label: 'Walk-in' },
-                { value: 'WhatsApp', label: 'WhatsApp' },
-                { value: 'Corporate', label: 'Corporate' },
-                { value: 'BookStayo', label: 'BookStayo' },
-                { value: 'MakeMyTrip', label: 'MakeMyTrip' },
-                { value: 'Goibibo', label: 'Goibibo' }
+                ...sourceNames.map(name => ({ value: name, label: name }))
               ]}
             />
 
@@ -167,8 +173,7 @@ export function BookingsPage({
               onChange={val => setPaymentFilter(val)}
               options={[
                 { value: 'ALL', label: 'All Payments' },
-                { value: 'PAID', label: 'Paid' },
-                { value: 'PENDING', label: 'Unpaid' }
+                ...paymentNames.map(name => ({ value: name, label: paymentLabel(name) }))
               ]}
             />
 
@@ -194,6 +199,13 @@ export function BookingsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="py-16 text-center text-sm text-slate-500">
+                    No bookings match these filters.
+                  </td>
+                </tr>
+              )}
               {filtered.map((b) => (
                 <tr
                   key={b.id}

@@ -30,8 +30,8 @@ import { hasPermission } from '../../utils/permissions';
 export function Sidebar({
   currentModule,
   onSelectModule,
-  unreadNotifs = 3,
-  unreadMsgs = 2,
+  unreadNotifs = 0,
+  unreadMsgs = 0,
   adminUser = null,
   onOpenProfile,
   onLogout,
@@ -144,7 +144,7 @@ export function Sidebar({
                 >
                   <Icon className={`w-4 h-4 ${isActive ? 'text-lime-900' : 'text-slate-500'}`} />
                   {item.badge ? (
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white" />
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-600 ring-2 ring-white" />
                   ) : null}
                 </button>
               );
@@ -222,7 +222,7 @@ export function Sidebar({
                     <span className="truncate">{item.label}</span>
                   </div>
                   {item.badge ? (
-                    <span className="px-1.5 py-0.2 text-[9px] font-bold bg-amber-500 text-white rounded-full shrink-0">
+                    <span className="px-1.5 py-0.2 text-[9px] font-bold bg-rose-600 text-white rounded-full shrink-0">
                       {item.badge}
                     </span>
                   ) : null}

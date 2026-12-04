@@ -55,7 +55,7 @@ export function MaintenancePage({
     if (onTechnicianCreated) onTechnicianCreated(created);
   };
 
-  const filtered = filter === 'ALL' ? tickets : tickets.filter(t => t.status === filter);
+  const filtered = filter === 'ALL' ? tickets : tickets.filter(t => String(t.status || '').toUpperCase() === String(filter).toUpperCase());
 
   return (
     <div className="space-y-6 pb-12 animate-fadeIn">
@@ -180,15 +180,20 @@ export function MaintenancePage({
             <span className="font-extrabold text-slate-900 text-sm">Active Maintenance Tickets</span>
             {/* Filter pills */}
             <div className="flex items-center bg-slate-100 p-0.5 rounded-lg text-xs">
-              {['ALL', 'OPEN', 'RESOLVED'].map((f) => (
+              {[
+                { id: 'ALL', label: 'All' },
+                { id: 'OPEN', label: 'Open' },
+                { id: 'IN PROGRESS', label: 'In Progress' },
+                { id: 'RESOLVED', label: 'Resolved' }
+              ].map((item) => (
                 <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer ${
-                    filter === f ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
+                  key={item.id}
+                  onClick={() => setFilter(item.id)}
+                  className={`px-2 py-0.5 rounded-md font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    filter === item.id ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
                   }`}
                 >
-                  {f}
+                  {item.label}
                 </button>
               ))}
             </div>

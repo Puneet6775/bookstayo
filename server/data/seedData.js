@@ -327,7 +327,7 @@ export const initialData = {
       size: "45 sqm",
       basePrice: 8800,
       status: "Available",
-      cleanliness: "Inspected",
+      cleanliness: "Cleaned",
       amenities: ["AC", "WiFi", "Work Desk", "Minibar", "Safe"],
       maxOcc: 3,
       assignedAttendant: "Sunita M.",
@@ -343,7 +343,7 @@ export const initialData = {
       size: "42 sqm",
       basePrice: 8200,
       status: "Dirty",
-      cleanliness: "Requires Inspection",
+      cleanliness: "Dirty",
       amenities: ["AC", "WiFi", "Smart TV", "Safe"],
       maxOcc: 2,
       assignedAttendant: "Sunita M.",
@@ -359,7 +359,7 @@ export const initialData = {
       size: "95 sqm",
       basePrice: 25000,
       status: "Reserved",
-      cleanliness: "Inspected",
+      cleanliness: "Cleaned",
       amenities: ["Private Terrace", "Jacuzzi", "Butler Service", "Bar", "Home Cinema"],
       maxOcc: 6,
       assignedAttendant: "Neha D.",
@@ -824,7 +824,7 @@ export const initialData = {
       channel: "WhatsApp",
       text: "Need extra towels sent to room please.",
       time: "Just now",
-      unread: true,
+      unread: false,
       avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150"
     },
     {
@@ -834,7 +834,7 @@ export const initialData = {
       channel: "WhatsApp",
       text: "Is airport pick up available at 3 PM?",
       time: "12m ago",
-      unread: true,
+      unread: false,
       avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150"
     },
     {
@@ -978,7 +978,7 @@ export const initialData = {
   auditLogs: [
     { id: "LOG-901", user: "Arjun Patel (GM)", action: "CHECKED IN", target: "Rahul Sharma into Room 104 (BK-10842)", time: "10m ago", ip: "192.168.1.14" },
     { id: "LOG-902", user: "Rohan Nair (Front Desk)", action: "PAYMENT RECORDED", target: "₹14,500 Credit Card for BK-10842", time: "15m ago", ip: "192.168.1.18" },
-    { id: "LOG-903", user: "Sunita M. (HK)", action: "ROOM STATUS CHANGED", target: "Room 304 marked Inspected", time: "20m ago", ip: "192.168.1.30" },
+    { id: "LOG-903", user: "Sunita M. (HK)", action: "ROOM STATUS CHANGED", target: "Room 304 marked Cleaned", time: "20m ago", ip: "192.168.1.30" },
     { id: "LOG-904", user: "Arjun Patel (GM)", action: "RESERVATION CREATED", target: "New booking BK-10860 for Shweta Sen", time: "1 hour ago", ip: "192.168.1.14" },
     { id: "LOG-905", user: "Karan Singh (Maintenance)", action: "TICKET UPDATED", target: "AC diagnosis logged for Room 402", time: "2 hours ago", ip: "192.168.1.42" }
   ]

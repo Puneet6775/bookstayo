@@ -119,6 +119,11 @@ function patchHotelInventory(hotels, variables) {
 export default function App() {
   const queryClient = useQueryClient();
   const [currentModule, setCurrentModule] = useState('dashboard');
+  const [messageFocus, setMessageFocus] = useState(0);
+  const openMessages = () => {
+    setCurrentModule('communications');
+    setMessageFocus((value) => value + 1);
+  };
 
   // ─── Admin Authentication State ───────────────────────────────────────────
   const [adminUser, setAdminUser] = useState(() => {
@@ -341,7 +346,7 @@ export default function App() {
       ...(activeHotelFilter ? { hotelId: activeHotelFilter } : {})
     }),
     enabled: !!adminUser && (
-      currentModule === 'rooms' || currentModule === 'calendar' || currentModule === 'frontdesk'
+      currentModule === 'rooms' || currentModule === 'calendar' || currentModule === 'front-desk'
       || currentModule === 'housekeeping' || currentModule === 'rates' || currentModule === 'reservations'
       || newBookingOpen || otaBookingOpen
     ),
@@ -352,7 +357,7 @@ export default function App() {
   const { data: bookings = [], isLoading: isBookingsLoading } = useQuery({
     queryKey: ['bookings', activeHotelFilter],
     queryFn: () => api.getBookings(activeHotelFilter ? { hotelId: activeHotelFilter } : {}),
-    enabled: !!adminUser && (currentModule === 'bookings' || currentModule === 'calendar' || currentModule === 'frontdesk' || currentModule === 'housekeeping' || currentModule === 'marketing'),
+    enabled: !!adminUser && ['reservations', 'front-desk', 'calendar', 'housekeeping', 'marketing', 'communications', 'rooms'].includes(currentModule),
     staleTime: 20000
   });
 
@@ -381,7 +386,7 @@ export default function App() {
   const { data: invoices = [], isLoading: isInvoicesLoading } = useQuery({
     queryKey: ['invoices', activeHotelFilter],
     queryFn: () => api.getInvoices(activeHotelFilter ? { hotelId: activeHotelFilter } : {}),
-    enabled: !!adminUser && (currentModule === 'billing' || currentModule === 'frontdesk'),
+    enabled: !!adminUser && (currentModule === 'billing' || currentModule === 'front-desk'),
     staleTime: 20000
   });
 
@@ -494,6 +499,27 @@ export default function App() {
 
   const updateBookingMutation = useMutation({
     mutationFn: ({ id, data }) => api.updateBooking(id, data),
+    onMutate: async ({ id, data }) => {
+      const nextStatus = data.status
+        || (data.recordStay?.action === 'check-out' ? 'CHECKED OUT' : data.recordStay?.action === 'check-in' ? 'CHECKED IN' : '');
+      if (!nextStatus) return {};
+      await queryClient.cancelQueries({ queryKey: ['bookings'] });
+      const previous = queryClient.getQueriesData({ queryKey: ['bookings'] });
+      queryClient.setQueriesData({ queryKey: ['bookings'] }, (current) => {
+        if (!Array.isArray(current)) return current;
+        return current.map((booking) => booking.id === id ? {
+          ...booking,
+          status: nextStatus,
+          ...(data.recordStay?.action === 'check-out' ? { checkOutTime: data.recordStay.time } : {}),
+          ...(data.recordStay?.action === 'check-in' ? { checkInTime: data.recordStay.time } : {})
+        } : booking);
+      });
+      return { previous };
+    },
+    onError: (err, _variables, context) => {
+      context?.previous?.forEach(([key, value]) => queryClient.setQueryData(key, value));
+      showToast.error(err.message || 'The stay could not be updated.');
+    },
     onSuccess: () => {
       invalidateAll();
     }
@@ -625,7 +651,8 @@ export default function App() {
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
       queryClient.invalidateQueries({ queryKey: ['auditLogs'] });
-    }
+    },
+    onError: (err) => showToast.error(err.message || 'The payment could not be recorded.')
   });
 
   const refundInvoiceMutation = useMutation({
@@ -973,7 +1000,7 @@ export default function App() {
       const targetBkId = bkMatch ? bkMatch[1].toUpperCase() : null;
       const targetOrderId = orderIdMatch ? orderIdMatch[1] : null;
 
-      const allBk = bookings.length > 0 ? bookings : (currentSummary.todaysBookings || []);
+      const allBk = Array.isArray(bookings) ? bookings : [];
       const found = allBk.find(b =>
         (targetBkId && (b.id?.toUpperCase() === targetBkId || b.code?.toUpperCase() === targetBkId)) ||
         (targetOrderId && String(b.orderId) === String(targetOrderId))
@@ -1040,7 +1067,7 @@ export default function App() {
     }
 
     if (text.includes('message') || text.includes('whatsapp') || notif.icon === 'mail') {
-      setCurrentModule('communications');
+      openMessages();
       showToast.info('Opened Guest Messaging Center');
       return;
     }
@@ -1167,12 +1194,12 @@ export default function App() {
     ? ((hotelScopeId || hotelScopeName) ? rooms.filter(isHotelMatch) : rooms)
     : [];
   const currentRooms = apiRooms.length > 0 ? apiRooms : roomsFromHotels;
-  const allBookings = bookings.length > 0 ? bookings : (currentSummary.todaysBookings || []);
+  const allBookings = Array.isArray(bookings) ? bookings : [];
   const currentBookings = (hotelScopeId || hotelScopeName)
     ? allBookings.filter(isHotelMatch)
     : allBookings;
   const unreadNotifs = (currentSummary.notifications || []).filter(n => n.unread).length || 0;
-  const unreadMsgs = (currentSummary.guestMessages || []).filter(m => m.unread).length || 0;
+  const unreadMsgs = (currentSummary.guestMessages || []).filter((m) => m.unread && (m.phone || m.email)).length || 0;
 
   const moduleTitles = {
     'dashboard': 'BookStayo Dashboard',
@@ -1252,7 +1279,10 @@ export default function App() {
       {/* 1. Left Navigation Sidebar */}
       <Sidebar
         currentModule={currentModule}
-        onSelectModule={setCurrentModule}
+        onSelectModule={(id) => {
+          if (id === 'communications') openMessages();
+          else setCurrentModule(id);
+        }}
         unreadNotifs={unreadNotifs}
         unreadMsgs={unreadMsgs}
         adminUser={adminUser}
@@ -1273,7 +1303,7 @@ export default function App() {
           onOpenSearch={() => setSearchOpen(true)}
           onOpenNewBooking={() => { setPreselectedRoomForBooking(null); setNewBookingOpen(true); }}
           onOpenNotifications={() => setNotificationsOpen(prev => !prev)}
-          onOpenMessages={() => setCurrentModule('communications')}
+          onOpenMessages={openMessages}
           unreadNotifs={unreadNotifs}
           unreadMsgs={unreadMsgs}
           adminUser={adminUser}
@@ -1325,7 +1355,7 @@ export default function App() {
               onAddTask={() => setNewTaskModalOpen(true)}
               onOpenHousekeeping={() => setCurrentModule('housekeeping')}
               onManageLeads={() => setCurrentModule('leads')}
-              onOpenMessages={() => setCurrentModule('communications')}
+              onOpenMessages={openMessages}
               onQuickAction={handleQuickAction}
             />
           )}
@@ -1338,6 +1368,16 @@ export default function App() {
                 bookings={currentBookings}
                 rooms={currentRooms}
                 onOpenCheckIn={(b) => { setSelectedBookingForCheckInOut(b); setCheckInOutModalOpen(true); }}
+                onCheckOut={(b) => {
+                  const now = new Date();
+                  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                  updateBookingMutation.mutate({ id: b.id, data: { recordStay: { action: 'check-out', time } } });
+                  showToast.success(`${b.guest} is checked out.`);
+                  if (Number(b.balance) > 0) {
+                    setSelectedBookingForCheckInOut({ ...b, status: 'CHECKED OUT', checkOutTime: time });
+                    setCheckInOutModalOpen(true);
+                  }
+                }}
                 onOpenNewBooking={() => { setPreselectedRoomForBooking(null); setNewBookingOpen(true); }}
                 onSelectBooking={handleOpenBookingDetails}
                 onSelectRoom={handleOpenRoomDrawer}
@@ -1613,8 +1653,11 @@ export default function App() {
                 onSelectBooking={handleOpenBookingDetails}
                 onSelectRoom={handleOpenRoomDrawer}
                 onUpdateCleanliness={(number, cleanliness) => {
-                  const status = cleanliness === 'Clean' || cleanliness === 'Inspected' ? 'Available' : cleanliness === 'Dirty' ? 'Dirty' : 'Dirty';
-                  updateHousekeepingMutation.mutate({ number, data: { cleanliness, status } });
+                  const ready = cleanliness === 'Cleaned' || cleanliness === 'Clean' || cleanliness === 'Inspected';
+                  updateHousekeepingMutation.mutate({
+                    number,
+                    data: ready ? { cleanliness, status: 'Available' } : { cleanliness }
+                  });
                 }}
               />
             )
@@ -1647,6 +1690,11 @@ export default function App() {
                   ? guests.filter((g) => currentBookings.some((b) => b.guestId === g.id || b.guest === g.name || b.email === g.email))
                   : guests}
                 onSendMessage={(msg) => sendMessageMutation.mutateAsync(msg)}
+                focusToken={messageFocus}
+                onMarkRead={(ids) => Promise.all(ids.map((id) => api.markMessageRead(id))).then(() => {
+                  queryClient.invalidateQueries({ queryKey: ['messages'] });
+                  queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+                })}
               />
             )
           )}
@@ -1764,8 +1812,7 @@ export default function App() {
         }}
         onCheckInGuest={(room) => {
           setRoomDrawerOpen(false);
-          const allBookings = bookings.length > 0 ? bookings : (summary?.todaysBookings || []);
-          const b = allBookings.find(bk => bk.roomNumber === room.number);
+          const b = (Array.isArray(bookings) ? bookings : []).find(bk => bk.roomNumber === room.number);
           if (b) {
             setSelectedBookingForCheckInOut(b);
             setCheckInOutModalOpen(true);
@@ -1773,8 +1820,7 @@ export default function App() {
         }}
         onViewBooking={(resId) => {
           setRoomDrawerOpen(false);
-          const allBookings = bookings.length > 0 ? bookings : (summary?.todaysBookings || []);
-          const b = allBookings.find(bk => bk.id === resId || bk.code === resId);
+          const b = (Array.isArray(bookings) ? bookings : []).find(bk => bk.id === resId || bk.code === resId);
           if (b) {
             setSelectedBookingForCheckInOut(b);
             setCheckInOutModalOpen(true);
@@ -1828,7 +1874,11 @@ export default function App() {
         onClose={() => setCheckInOutModalOpen(false)}
         booking={selectedBookingForCheckInOut}
         onConfirmCheckIn={(b) => updateBookingMutation.mutateAsync({ id: b.id, data: { status: 'CHECKED IN' } })}
-        onConfirmCheckOut={(b) => updateBookingMutation.mutateAsync({ id: b.id, data: { status: 'CHECKED OUT' } })}
+        onConfirmCheckOut={(b) => {
+          const now = new Date();
+          const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+          updateBookingMutation.mutate({ id: b.id, data: { recordStay: { action: 'check-out', time } } });
+        }}
         onLogPayment={(invoiceId, amt, mode) => payInvoiceMutation.mutate({ invoiceId, amount: amt, paymentMethod: mode })}
       />
 
