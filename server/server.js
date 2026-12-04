@@ -7,6 +7,7 @@ import { ENV } from './config/env.js';
 import { connectDB } from './config/db.js';
 import { ensureSuperadmin } from './utils/ensureSuperadmin.js';
 import { ensureBookingCodes } from './services/bookingCode.js';
+import { ensureInvoiceCodes, removeUnpaidInvoices } from './services/invoiceCode.js';
 import websiteRouter from './routes/website.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,6 +111,10 @@ const startServer = async () => {
   await ensureSuperadmin();
   const shortBookingIds = await ensureBookingCodes();
   if (shortBookingIds) console.log(`Assigned short booking ids to ${shortBookingIds} reservations.`);
+  const removedInvoices = await removeUnpaidInvoices();
+  if (removedInvoices) console.log(`Removed ${removedInvoices} unpaid invoices.`);
+  const shortInvoiceIds = await ensureInvoiceCodes();
+  if (shortInvoiceIds) console.log(`Assigned short invoice numbers to ${shortInvoiceIds} invoices.`);
   dispatchDueLeadFollowUps(io).catch((error) => console.error('Lead follow-up scheduler error:', error.message));
   setInterval(() => {
     dispatchDueLeadFollowUps(io).catch((error) => console.error('Lead follow-up scheduler error:', error.message));

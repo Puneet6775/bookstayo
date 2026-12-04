@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BadgeCheck, Heart, Luggage, Share2, ShieldCheck, UserRound } from 'lucide-react';
 import { dateLabel, money } from '../api';
+import { buildInvoicePdf } from '../../utils/bookingDocument';
 import { accountAPI, closeAccount, guestSession, openAccount, openAccountFile, setGuestToken, subscribeGuest } from '../accountSession';
 import { usePremium } from './CRMContext';
 import { Photo } from './Photo';
@@ -16,17 +17,25 @@ type Profile = {
   documents: DocumentRow[]; travellers: Traveller[]; wishlist: string[];
   idProofs?: { id: string; kind: string; fileName: string; source?: string }[];
 };
+type InvoiceView = {
+  id: string; date?: string; guestAddress?: string; items?: { desc: string; amount: number }[];
+  subtotal?: number; taxRate?: number; tax?: number; discount?: number; total?: number;
+  paidAmount?: number; balance?: number; gstin?: string; status?: string;
+};
 type Trip = {
-  reference: string; property: string; roomType: string; roomNumber: string; rooms: number;
+  reference: string; property: string; guest?: string; phone?: string; email?: string;
+  roomType: string; roomNumber: string; rooms: number;
   checkin: string; checkout: string; checkInTime: string; checkOutTime: string; nights: number;
   status: string; paymentStatus: string; total: number; paid: number; amountDue: number;
-  refundStatus: string; changeRequest: string;
+  refundStatus: string; changeRequest: string; createdDate?: string;
+  hotelPhone?: string; hotelEmail?: string; hotelAddress?: string; hotelGstin?: string;
+  invoice?: InvoiceView | null;
 };
 
 const sections = [
   { id: 'profile', title: 'My Profile', text: 'Manage your profile, traveller details, login details and password', icon: UserRound },
   { id: 'wishlist', title: 'Wishlist', text: 'Save your favorite hotels and homestays. Share with loved ones and plan your trip together.', icon: Heart },
-  { id: 'trips', title: 'My Trips', text: 'See booking details, print the voucher, cancel a booking, request a change, and check refund status.', icon: Luggage }
+  { id: 'trips', title: 'My Trips', text: 'Open the invoice for a booking, cancel a booking, request a change, and check refund status.', icon: Luggage }
 ];
 const documentKinds = ['Passport', 'Aadhaar', 'PAN', 'Driving licence', 'Voter ID', 'Other'];
 
@@ -44,14 +53,36 @@ function refundLine(trip: Trip) {
   return trip.paymentStatus || 'Payment recorded.';
 }
 
-function printVoucher(trip: Trip) {
-  const page = window.open('', '_blank', 'noopener,noreferrer');
-  if (!page) return;
-  const row = (label: string, value: string) => `<tr><td>${label}</td><td>${value}</td></tr>`;
-  page.document.write(`<!doctype html><title>BookStayo ${trip.reference}</title><style>body{font:16px Georgia,serif;color:#1f3d2b;margin:40px}table{border-collapse:collapse;width:100%}td{padding:8px 0;border-bottom:1px solid #e4eadc}td:first-child{color:#657562;width:180px}</style><body><p>BookStayo</p><h1>${trip.property}</h1><table>${row('Booking', trip.reference)}${row('Room', [trip.roomNumber, trip.roomType].filter(Boolean).join(' · '))}${row('Check-in', `${dateLabel(trip.checkin)} at ${trip.checkInTime}`)}${row('Check-out', `${dateLabel(trip.checkout)} at ${trip.checkOutTime}`)}${row('Total', money(trip.total))}${row('Payment', trip.paymentStatus)}</table><p>Show this voucher at the property.</p></body>`);
-  page.document.close();
-  page.focus();
-  page.print();
+function invoiceUrlFor(trip: Trip, profile: Profile) {
+  const booking = {
+    guest: trip.guest || profile.name || 'Guest',
+    phone: trip.phone || profile.phone || '',
+    email: trip.email || profile.email || '',
+    hotelName: trip.property,
+    roomNumber: trip.roomNumber,
+    roomType: trip.roomType,
+    checkIn: trip.checkin,
+    checkOut: trip.checkout,
+    checkInTime: trip.checkInTime,
+    checkOutTime: trip.checkOutTime,
+    nights: trip.nights,
+    code: trip.reference,
+    id: trip.reference,
+    amount: trip.total,
+    paidAmount: trip.paid,
+    balance: trip.amountDue,
+    paymentStatus: trip.paymentStatus,
+    createdDate: trip.createdDate
+  };
+  const hotel = {
+    name: trip.property,
+    phone: trip.hotelPhone || '',
+    email: trip.hotelEmail || '',
+    address: trip.hotelAddress || '',
+    gstin: trip.hotelGstin || ''
+  };
+  const bytes = buildInvoicePdf(booking, trip.invoice || null, hotel);
+  return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
 }
 
 export function GuestProfile() {
@@ -69,7 +100,16 @@ export function GuestProfile() {
   const [tripTab, setTripTab] = useState('upcoming');
   const [proofKind, setProofKind] = useState('Aadhaar');
   const [openTrip, setOpenTrip] = useState('');
+  const [invoiceUrl, setInvoiceUrl] = useState('');
+  const [modifyTrip, setModifyTrip] = useState('');
   const [changeNote, setChangeNote] = useState('');
+
+  function replaceInvoice(next: string) {
+    setInvoiceUrl(current => {
+      if (current && current !== next) URL.revokeObjectURL(current);
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (!session) {
@@ -351,22 +391,25 @@ export function GuestProfile() {
                     <p>{trip.reference}</p>
                   </div>
                   <div className="profile-trip-actions">
-                    <button type="button" onClick={() => setOpenTrip(openTrip === trip.reference ? '' : trip.reference)}>Booking details</button>
-                    <button type="button" onClick={() => printVoucher(trip)}>Print voucher</button>
+                    <button type="button" className={openTrip === trip.reference ? 'selected' : ''} onClick={() => {
+                      if (openTrip === trip.reference) { setOpenTrip(''); replaceInvoice(''); return; }
+                      replaceInvoice(invoiceUrlFor(trip, profile));
+                      setOpenTrip(trip.reference);
+                    }}>Booking details</button>
                     {trip.status === 'EXPECTED' && <button type="button" onClick={() => cancelTrip(trip.reference)} disabled={busy === trip.reference}>Cancel booking</button>}
-                    {trip.status === 'EXPECTED' && <button type="button" onClick={() => setOpenTrip(trip.reference)}>Modify booking</button>}
+                    {trip.status === 'EXPECTED' && <button type="button" className={modifyTrip === trip.reference ? 'selected' : ''} onClick={() => setModifyTrip(modifyTrip === trip.reference ? '' : trip.reference)}>Modify booking</button>}
                     <span>{refundLine(trip)}</span>
                   </div>
-                  {openTrip === trip.reference && (
+                  {openTrip === trip.reference && invoiceUrl && (
+                    <iframe className="profile-invoice" title={`Invoice ${trip.reference}`} src={invoiceUrl} />
+                  )}
+                  {modifyTrip === trip.reference && (
                     <div className="profile-trip-detail">
-                      <p>Room {trip.roomNumber || trip.roomType}. {trip.rooms || 1} room. Paid {money(trip.paid || 0)}. Balance {money(trip.amountDue || 0)}.</p>
                       {trip.changeRequest && <p>Change requested: {trip.changeRequest}</p>}
-                      {trip.status === 'EXPECTED' && (
-                        <label>What should change?
-                          <textarea value={changeNote} onChange={event => setChangeNote(event.target.value)} rows={3} placeholder="New dates, guests, or a note for the property" />
-                        </label>
-                      )}
-                      {trip.status === 'EXPECTED' && <button className="button" type="button" onClick={() => sendChange(trip.reference)} disabled={busy === trip.reference}>Send change request</button>}
+                      <label>What should change?
+                        <textarea value={changeNote} onChange={event => setChangeNote(event.target.value)} rows={3} placeholder="New dates, guests, or a note for the property" />
+                      </label>
+                      <button className="button" type="button" onClick={() => sendChange(trip.reference)} disabled={busy === trip.reference}>Send change request</button>
                     </div>
                   )}
                 </article>

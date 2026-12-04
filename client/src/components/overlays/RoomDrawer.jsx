@@ -4,6 +4,7 @@ import { X, User, Sparkles, Wrench, Clock, ShieldCheck, CheckCircle2, ChevronRig
 import { Badge } from '../common/Badge';
 import { Button } from '../common/Button';
 import { ContactActions } from '../common/ContactActions';
+import { publicBookingId } from '../../utils/bookingDocument';
 
 export function RoomDrawer({
   isOpen,
@@ -225,7 +226,7 @@ export function RoomDrawer({
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="font-bold text-sm text-slate-900">{room.currentOccupant.name}</div>
-                    <div className="text-xs text-slate-500 font-medium">{room.currentOccupant.resId}</div>
+                    <div className="text-xs text-slate-500 font-medium">{publicBookingId(room.currentOccupant)}</div>
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-500">
                     <span>Check-in: {room.currentOccupant.checkIn}</span>
@@ -243,7 +244,7 @@ export function RoomDrawer({
                         email={room.currentOccupant.email}
                         checkIn={room.currentOccupant.checkIn}
                         checkOut={room.currentOccupant.checkOut}
-                        bookingId={room.currentOccupant.resId}
+                        bookingId={publicBookingId(room.currentOccupant)}
                         hotelName={room.hotelName}
                         roomType={room.type}
                         showLabels
@@ -273,7 +274,7 @@ export function RoomDrawer({
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="font-bold text-sm text-slate-900">{room.nextStay.guest}</div>
-                    <div className="text-xs text-slate-500 font-medium">{room.nextStay.resId}</div>
+                    <div className="text-xs text-slate-500 font-medium">{publicBookingId(room.nextStay)}</div>
                   </div>
                   <div className="flex items-center justify-between text-xs text-slate-500">
                     <span>Check-in: {room.nextStay.checkIn}</span>
@@ -298,7 +299,7 @@ export function RoomDrawer({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-slate-800 truncate">{reservation.guest}</span>
-                        <span className="text-[10px] font-bold text-slate-400">{reservation.id}</span>
+                        <span className="text-[10px] font-bold text-slate-400">{publicBookingId(reservation)}</span>
                       </div>
                       <div className="text-[10px] text-slate-500 mt-1">
                         {reservation.checkIn} → {reservation.checkOut} · {reservation.status}

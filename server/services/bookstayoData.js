@@ -3,6 +3,7 @@
 import { Booking, Invoice, Guest } from '../models/index.js';
 import { inventory, localHotels, stayWindow } from './localInventory.js';
 import { deriveGuests, deriveInvoices } from './bookstayoMappers.js';
+import { invoiceIsSettled } from './invoiceCode.js';
 export const resolveStayWindow = stayWindow;
 export function invalidateLiveOpsCache() {}
 export function invalidateDecoratedOpsCache() {}
@@ -55,20 +56,19 @@ export async function getMappedInvoices(hotelId = null) {
   const derived = deriveInvoices(bookings);
   const invoiceMap = new Map();
 
-  // 1. Populate derived invoices from BookStayo/local bookings
   derived.forEach(inv => {
-    invoiceMap.set(inv.id, inv);
+    invoiceMap.set(inv.bookingId || inv.id, inv);
   });
 
-  // 2. Override with MongoDB Invoices (containing manual folios or edits)
   mongoInvoices.forEach(mInv => {
+    if (!invoiceIsSettled(mInv)) return;
     const doc = {
       ...mInv,
       hotelId: mInv.hotelId != null ? Number(mInv.hotelId) : null,
       tenantId: mInv.tenantId || (mInv.hotelId ? `HTL-${String(mInv.hotelId).padStart(3, '0')}` : ''),
       bookingCode: codes.get(mInv.bookingId) || mInv.bookingId
     };
-    invoiceMap.set(doc.id, doc);
+    invoiceMap.set(doc.bookingId || doc.id, doc);
   });
 
   let list = Array.from(invoiceMap.values());

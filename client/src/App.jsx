@@ -1774,7 +1774,7 @@ export default function App() {
         onViewBooking={(resId) => {
           setRoomDrawerOpen(false);
           const allBookings = bookings.length > 0 ? bookings : (summary?.todaysBookings || []);
-          const b = allBookings.find(bk => bk.id === resId);
+          const b = allBookings.find(bk => bk.id === resId || bk.code === resId);
           if (b) {
             setSelectedBookingForCheckInOut(b);
             setCheckInOutModalOpen(true);

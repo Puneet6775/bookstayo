@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildInvoicePdf, confirmationText, invoiceFileName } from './bookingDocument.js';
+import { buildInvoicePdf, confirmationText, invoiceFileName, publicBookingId } from './bookingDocument.js';
 
 const booking = {
   id: 'WEB-1',
@@ -41,6 +41,20 @@ test('the short booking code is the reference guests see', () => {
   const text = confirmationText({ ...booking, code: 'BS12042601' }, { id: 'INV-1', total: 11760 }, { phone: '+91 70377 24266' });
   assert.match(text, /Booking reference: BS12042601/);
   assert.doesNotMatch(text, /WEB-1/);
+  assert.equal(publicBookingId({ id: 'WEB-ffd13bee-8276-495a-a66-b87c48332fac', code: 'BS12042601' }), 'BS12042601');
+});
+
+test('whatsapp confirmation includes a download link and hides a long invoice id', () => {
+  const longId = 'INV-cad329b4-449a-4ecf-b0b4-52d9e0dfbc7c';
+  const text = confirmationText(
+    { ...booking, code: 'BS12042601' },
+    { id: longId, code: 'IN12042601', total: 11760 },
+    { phone: '+91 70377 24266' },
+    'https://bookstayo.onrender.com/api/invoices/share/example-token'
+  );
+  assert.match(text, /Invoice IN12042601/);
+  assert.match(text, /To download your invoice, click here:\nhttps:\/\/bookstayo\.onrender\.com\/api\/invoices\/share\/example-token/);
+  assert.doesNotMatch(text, /cad329b4/);
 });
 
 test('invoice pdf is a hotel tax invoice', () => {
@@ -58,7 +72,21 @@ test('invoice pdf is a hotel tax invoice', () => {
   assert.match(pdf, /29ABCDE1234F1Z5/);
   assert.match(pdf, /Woods Road, Manali/);
   assert.doesNotMatch(pdf, /BookStayo booking confirmation/);
+  assert.match(pdf, /Powered by BookStayo/);
+  assert.match(pdf, /bookstayo\.com/);
   assert.match(pdf, /%%EOF/);
+});
+
+test('a long invoice id is replaced by the short invoice number', () => {
+  const longId = 'INV-cad329b4-449a-4ecf-b0b4-52d9e0dfbc7c';
+  const pdf = new TextDecoder().decode(buildInvoicePdf(
+    { ...booking, code: 'BS12042601' },
+    { id: longId, code: 'IN12042601', total: 11760, subtotal: 11760, tax: 0 },
+    { phone: '7037724266' }
+  ));
+  assert.match(pdf, /IN12042601/);
+  assert.doesNotMatch(pdf, /cad329b4/);
+  assert.match(pdf, /Powered by BookStayo/);
 });
 
 test('a placeholder gstin and address are left off the invoice', () => {

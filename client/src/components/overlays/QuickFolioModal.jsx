@@ -3,6 +3,7 @@ import { Modal } from '../common/Modal';
 import { Button } from '../common/Button';
 import { Badge } from '../common/Badge';
 import { api } from '../../api/client';
+import { publicBookingId } from '../../utils/bookingDocument';
 import {
   Printer,
   Share2,
@@ -189,7 +190,7 @@ export function QuickFolioModal({
 • *Status:* ${isPaid ? '✓ Fully Paid & Settled' : `⚠️ Outstanding Due: ₹${balance.toLocaleString('en-IN')}`}
 • *Invoice No:* ${invoice.id}
 • *Invoice Date:* ${invoice.date || new Date().toISOString().split('T')[0]}
-• *Booking ID:* #${invoice.bookingId || 'DIRECT'}
+• *Booking ID:* #${publicBookingId({ code: invoice.bookingCode, id: invoice.bookingId }) || 'DIRECT'}
 
 *👤 BILLED TO / GUEST DETAILS*
 • *Guest Name:* ${invoice.guestName}
@@ -291,7 +292,7 @@ Thank you for staying with us!`;
       isOpen={isOpen}
       onClose={onClose}
       title="Official GST Tax Invoice & Guest Folio"
-      subtitle={`${hotelName} • Invoice #${invoice.id} • Ref #${invoice.bookingId || 'DIRECT'}`}
+      subtitle={`${hotelName} • Invoice #${invoice.id} • Ref #${publicBookingId({ code: invoice.bookingCode, id: invoice.bookingId }) || 'DIRECT'}`}
       size="2xl"
     >
       <div className="space-y-4 text-left">
@@ -354,7 +355,7 @@ Thank you for staying with us!`;
             <div className="space-y-1 sm:text-right">
               <div className="font-bold text-slate-500 text-[10px] uppercase tracking-wider">RESERVATION PARTICULARS:</div>
               <div className="font-extrabold text-slate-900">Room: {invoice.roomNumber || 'Assigned'} ({invoice.roomType || 'Standard'})</div>
-              <div className="text-slate-600">Booking Ref: #{invoice.bookingId || 'Direct'}</div>
+              <div className="text-slate-600">Booking Ref: #{publicBookingId({ code: invoice.bookingCode, id: invoice.bookingId }) || 'Direct'}</div>
               {invoice.checkIn && <div className="text-slate-500">Stay: {invoice.checkIn} → {invoice.checkOut || 'Check-out'}</div>}
               <div className="text-slate-500 font-medium">Payment Mode: {invoice.paymentMethod || 'Credit Card'}</div>
             </div>

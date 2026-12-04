@@ -1,13 +1,14 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { Booking, WebsiteAccount } from '../models/index.js';
+import { Booking, Hotel, Invoice, WebsiteAccount } from '../models/index.js';
 import { canTextCancellation, textGuest } from './msg91.js';
 import { ENV } from '../config/env.js';
 import { fail } from './localInventory.js';
 import { sendGenericEmail } from './emailService.js';
 import { sendMobileOtp } from './msg91.js';
 import { findBookingByReference, publicBookingId } from './bookingCode.js';
+import { ensureInvoiceIdentity, invoiceIsSettled, publicInvoiceNumber } from './invoiceCode.js';
 import { guestProofFile, listProofViews, removeGuestProof, saveGuestProof } from './idProof.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -409,10 +410,33 @@ function ownsBooking(account, booking) {
   return Boolean(account.phone && phoneDigits(booking.phone) === account.phone);
 }
 
-function bookingView(booking) {
+export function guestInvoice(invoice, hotel) {
+  if (!invoice) return null;
+  return {
+    id: publicInvoiceNumber(invoice),
+    date: invoice.date || '',
+    guestAddress: invoice.guestAddress || '',
+    items: (invoice.items || []).map(item => ({ desc: String(item.desc || 'Accommodation'), amount: Number(item.amount || 0) })),
+    subtotal: Number(invoice.subtotal || 0),
+    taxRate: Number(invoice.taxRate || 0),
+    tax: Number(invoice.tax || 0),
+    discount: Number(invoice.discount || 0),
+    total: Number(invoice.total || 0),
+    paidAmount: Number(invoice.paidAmount || 0),
+    balance: Number(invoice.balance || 0),
+    gstin: invoice.gstin || hotel?.gstin || '',
+    status: invoice.status || ''
+  };
+}
+
+function bookingView(booking, invoice, hotel) {
+  const created = booking.createdDate || (booking.createdAt ? new Date(booking.createdAt).toISOString().slice(0, 10) : '');
   return {
     reference: publicBookingId(booking),
     property: booking.hotelName,
+    guest: booking.guest || '',
+    phone: booking.phone || '',
+    email: booking.email || '',
     roomType: booking.roomType,
     roomNumber: booking.roomNumber,
     rooms: booking.quantity,
@@ -427,8 +451,28 @@ function bookingView(booking) {
     paid: booking.paidAmount,
     amountDue: booking.balance,
     refundStatus: booking.refundStatus || '',
-    changeRequest: booking.changeRequest || ''
+    changeRequest: booking.changeRequest || '',
+    createdDate: created,
+    hotelPhone: hotel?.phone || '',
+    hotelEmail: hotel?.email || '',
+    hotelAddress: hotel?.address || '',
+    hotelGstin: hotel?.gstin || '',
+    invoice: invoiceIsSettled(invoice) ? guestInvoice(invoice, hotel) : null
   };
+}
+
+async function presentBookings(rows) {
+  const ids = rows.map(row => row.id).filter(Boolean);
+  const hotelIds = [...new Set(rows.map(row => row.hotelId).filter(id => id != null).map(Number))];
+  const [invoices, hotels] = await Promise.all([
+    ids.length ? Invoice.find({ bookingId: { $in: ids } }).select('id code bookingId date guestAddress items subtotal taxRate tax discount total paidAmount balance gstin status').lean() : [],
+    hotelIds.length ? Hotel.find({ hotelId: { $in: hotelIds } }).select('hotelId address phone email gstin').lean() : []
+  ]);
+  const prepared = [];
+  for (const item of invoices) prepared.push(publicInvoiceNumber(item) ? item : await ensureInvoiceIdentity(item));
+  const invoiceByBooking = new Map(prepared.map(item => [item.bookingId, item]));
+  const hotelById = new Map(hotels.map(item => [Number(item.hotelId), item]));
+  return rows.map(booking => bookingView(booking, invoiceByBooking.get(booking.id), hotelById.get(Number(booking.hotelId))));
 }
 
 export async function cancelGuestBooking(guestId, reference) {
@@ -446,7 +490,8 @@ export async function cancelGuestBooking(guestId, reference) {
   if (canTextCancellation(updated)) {
     textGuest({ kind: 'cancellation', phone: updated.phone, name: updated.guest, hotelName: updated.hotelName, hotelId: updated.hotelId, tenantId: updated.tenantId, bookingId: updated.id, reference: publicBookingId(updated), checkIn: updated.checkIn, checkOut: updated.checkOut, room: updated.roomType, amount: updated.amount });
   }
-  return bookingView(updated);
+  const [view] = await presentBookings([updated]);
+  return view;
 }
 
 export async function requestGuestChange(guestId, reference, note) {
@@ -462,7 +507,8 @@ export async function requestGuestChange(guestId, reference, note) {
     { new: true }
   );
   if (!updated) throw fail('This stay can no longer be changed here.');
-  return bookingView(updated);
+  const [view] = await presentBookings([updated]);
+  return view;
 }
 
 export async function bookingsForGuest(guestId) {
@@ -473,7 +519,7 @@ export async function bookingsForGuest(guestId) {
   if (account.phone) match.push({ phone: { $regex: account.phone.split('').join('\\D*') } });
   if (!match.length) return [];
   const rows = await Booking.find({ source: 'BookStayo Website', $or: match }).sort({ createdAt: -1 }).limit(50).lean();
-  return rows.map(bookingView);
+  return presentBookings(rows);
 }
 
 export function guestFromToken(header = '') {

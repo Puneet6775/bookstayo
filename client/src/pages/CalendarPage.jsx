@@ -18,6 +18,7 @@ import {
   Info
 } from 'lucide-react';
 import { formatCurrency } from '../utils/format';
+import { publicBookingId } from '../utils/bookingDocument';
 
 export function CalendarPage({
   rooms = [],
@@ -405,13 +406,13 @@ export function CalendarPage({
                                     ? 'bg-blue-600 text-white'
                                     : 'bg-amber-500 text-white'
                                 }`}
-                                title={`Click to view booking #${firstBooking.id}`}
+                                title={`Click to view booking #${publicBookingId(firstBooking)}`}
                               >
                                 <div className="font-extrabold text-[11px] truncate leading-tight">
                                   {firstBooking.guest || 'Occupied'}
                                 </div>
                                 <div className="text-[9px] opacity-90 truncate mt-0.5 flex items-center justify-between">
-                                  <span>{firstBooking.id}</span>
+                                  <span>{publicBookingId(firstBooking)}</span>
                                   <span className="font-bold uppercase text-[8px] bg-white/20 px-1 rounded">
                                     {firstBooking.source || 'Direct'}
                                   </span>

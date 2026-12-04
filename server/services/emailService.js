@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { publicInvoiceNumber } from './invoiceCode.js';
 
 // Cached transporter instance
 let cachedTransporter = null;
@@ -211,7 +212,7 @@ export async function sendGenericEmail({ to, subject, html, text, from, attachme
 export function buildBookingEmailHtml({ booking, invoice }) {
   const hotelName = booking.hotelName || 'StayFlow Luxury Resort & Suites';
   const bookingId = booking.code || booking.id || 'BS-PENDING';
-  const invoiceId = invoice?.id || `INV-${bookingId}`;
+  const invoiceId = publicInvoiceNumber(invoice) || 'Pending';
   const guestName = booking.guest || 'Valued Guest';
   const guestEmail = booking.email || invoice?.guestEmail || 'guest@example.com';
   const guestPhone = booking.phone || 'N/A';
@@ -470,7 +471,7 @@ export function buildBookingEmailHtml({ booking, invoice }) {
 export function buildBookingEmailPlainText({ booking, invoice }) {
   const hotelName = booking.hotelName || 'StayFlow Luxury Resort & Suites';
   const bookingId = booking.code || booking.id || 'BS-PENDING';
-  const invoiceId = invoice?.id || 'INV-PENDING';
+  const invoiceId = publicInvoiceNumber(invoice) || 'Pending';
   const guestName = booking.guest || 'Valued Guest';
   const roomNumber = booking.roomNumber || '101';
   const roomType = booking.roomType || 'Deluxe';

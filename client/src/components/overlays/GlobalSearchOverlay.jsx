@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search, X, User, Calendar, Home, FileText, ArrowRight, FileSpreadsheet } from 'lucide-react';
 import { api } from '../../api/client';
 import { Badge } from '../common/Badge';
+import { publicBookingId } from '../../utils/bookingDocument';
 
 export function GlobalSearchOverlay({
   isOpen,
@@ -215,7 +216,7 @@ export function GlobalSearchOverlay({
                     >
                       <div>
                         <div className="font-bold text-sm text-slate-800 leading-tight">
-                          <span className="text-slate-900">{b.id}</span> • {b.guest}
+                          <span className="text-slate-900">{publicBookingId(b)}</span> • {b.guest}
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5">
                           {b.checkIn} - {b.checkOut} • {b.roomType} (Room {b.roomNumber})

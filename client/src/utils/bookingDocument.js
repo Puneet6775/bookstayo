@@ -24,6 +24,22 @@ export function contactPhone(...values) {
   return '';
 }
 
+const INVOICE_UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+export function publicInvoiceNumber(invoice) {
+  const code = String(invoice?.code || '').trim();
+  if (code && !INVOICE_UUID.test(code) && code.length <= 20) return code;
+  const id = String(invoice?.id || '').trim();
+  if (!id || INVOICE_UUID.test(id) || id.length > 20) return '';
+  return id;
+}
+
+export function publicBookingId(booking) {
+  const code = String(booking?.code || '').trim();
+  if (code) return code;
+  return String(booking?.id || booking?.resId || '');
+}
+
 export function bookingFacts(booking = {}, invoice = null, hotel = null) {
   return {
     guest: booking.guest || 'Guest',
@@ -37,8 +53,8 @@ export function bookingFacts(booking = {}, invoice = null, hotel = null) {
     checkInTime: booking.checkInTime || '',
     checkOutTime: booking.checkOutTime || '',
     nights: Number(booking.nights) || 0,
-    id: booking.code || booking.id || '',
-    invoiceId: invoice?.id || '',
+    id: publicBookingId(booking),
+    invoiceId: publicInvoiceNumber(invoice),
     total: invoice?.total ?? booking.amount ?? 0,
     paid: invoice?.paidAmount ?? booking.paidAmount ?? 0,
     balance: invoice?.balance ?? booking.balance ?? 0,
@@ -47,9 +63,10 @@ export function bookingFacts(booking = {}, invoice = null, hotel = null) {
   };
 }
 
-export function confirmationText(booking, invoice, hotel) {
+export function confirmationText(booking, invoice, hotel, invoiceUrl) {
   const facts = bookingFacts(booking, invoice, hotel);
   const nights = facts.nights ? ` (${facts.nights} night${facts.nights === 1 ? '' : 's'})` : '';
+  const link = String(invoiceUrl || '').trim();
   return [
     `Hello ${facts.guest}, we have received your booking at ${facts.hotel || 'BookStayo'}.`,
     `You are booked from ${facts.checkIn}${facts.checkInTime ? ` at ${facts.checkInTime}` : ''} to ${facts.checkOut}${facts.checkOutTime ? ` at ${facts.checkOutTime}` : ''}${nights}.`,
@@ -59,6 +76,7 @@ export function confirmationText(booking, invoice, hotel) {
     `Booking reference: ${facts.id}.`,
     facts.invoiceId ? `Invoice ${facts.invoiceId}.` : '',
     `Total ${formatMoney(facts.total)}. Payment: ${facts.payment || 'recorded'}.`,
+    link ? `To download your invoice, click here:\n${link}` : '',
     'We look forward to welcoming you.'
   ].filter(Boolean).join('\n');
 }
@@ -138,69 +156,87 @@ export function buildInvoicePdf(booking, invoice, hotel) {
   const address = shown(hotel?.address, PLACEHOLDER_ADDRESS);
   const email = shown(hotel?.email || booking?.hotelEmail, PLACEHOLDER_EMAIL);
   const gstin = shownGstin(invoice?.gstin, hotel?.gstin);
-  const contact = [facts.hotelPhone ? `Phone ${facts.hotelPhone}` : '', email, gstin ? `GSTIN ${gstin}` : ''].filter(Boolean).join('   ');
+  const contact = [facts.hotelPhone ? `Phone ${facts.hotelPhone}` : '', email, gstin ? `GSTIN ${gstin}` : ''].filter(Boolean).join('  |  ');
   const when = [
-    facts.checkIn ? `${facts.checkIn}${facts.checkInTime ? ` at ${facts.checkInTime}` : ''}` : '',
-    facts.checkOut ? `${facts.checkOut}${facts.checkOutTime ? ` at ${facts.checkOutTime}` : ''}` : ''
+    facts.checkIn ? `${facts.checkIn}${facts.checkInTime ? ` ${facts.checkInTime}` : ''}` : '',
+    facts.checkOut ? `${facts.checkOut}${facts.checkOutTime ? ` ${facts.checkOutTime}` : ''}` : ''
   ].filter(Boolean).join(' to ');
   const ops = [];
   const paint = (r, g, b) => ops.push(`${r} ${g} ${b} rg`);
+  const box = (x, y, w, h) => ops.push(`${x} ${y} ${w} ${h} re f`);
   const draw = (x, y, size, font, value) => {
     ops.push(`BT /${font} ${size} Tf 1 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)} Tm (${pdfEscape(value)}) Tj ET`);
   };
   const drawRight = (right, y, size, font, value) => draw(right - textWidth(value, size), y, size, font, value);
-  ops.push('0.067 0.094 0.153 rg', '0 786 595 56 re f');
+  paint(0.086, 0.220, 0.169);
+  box(0, 776, 595, 66);
+  paint(0.62, 0.76, 0.28);
+  box(0, 772, 595, 4);
   paint(1, 1, 1);
-  draw(40, 814, 16, 'F2', hotelName.slice(0, 42));
-  drawRight(555, 814, 11, 'F2', 'TAX INVOICE');
-  paint(0.12, 0.16, 0.22);
-  let y = 758;
-  if (address) { draw(40, y, 10, 'F1', address); y -= 16; }
-  if (contact) { draw(40, y, 10, 'F1', contact); y -= 16; }
+  draw(36, 808, 16, 'F2', hotelName.slice(0, 36));
+  drawRight(559, 812, 8, 'F1', 'TAX INVOICE');
+  drawRight(559, 796, 11, 'F2', facts.invoiceId || '');
+  paint(0.29, 0.36, 0.33);
+  let y = 748;
+  if (address) { draw(36, y, 9, 'F1', address.slice(0, 88)); y -= 13; }
+  if (contact) { draw(36, y, 9, 'F1', contact.slice(0, 96)); y -= 14; }
   y -= 8;
-  ops.push('0.80 0.84 0.88 RG', '0.6 w', `40 ${y} m 555 ${y} l S`);
-  y -= 22;
   const meta = [
-    ['Invoice', facts.invoiceId || 'Included with this booking'],
-    ['Invoice date', formatStayDate(invoice?.date || booking?.createdDate || booking?.checkIn)],
-    ['Booking', facts.id],
+    ['Invoice no.', facts.invoiceId || 'Pending'],
+    ['Invoice date', formatStayDate(invoice?.date || booking?.createdDate || booking?.checkIn) || ''],
+    ['Booking', facts.id || ''],
     ['Payment', facts.payment || 'Recorded']
   ];
-  meta.forEach(([label, value]) => {
-    paint(0.39, 0.45, 0.55);
-    draw(40, y, 10, 'F1', label);
-    paint(0.12, 0.16, 0.22);
-    draw(140, y, 10, 'F2', value);
-    y -= 16;
+  paint(0.96, 0.97, 0.95);
+  box(36, y - 36, 523, 48);
+  meta.forEach(([label, value], index) => {
+    const x = 48 + (index % 2) * 250;
+    const row = y - Math.floor(index / 2) * 18;
+    paint(0.40, 0.46, 0.43);
+    draw(x, row, 8, 'F1', label);
+    paint(0.10, 0.16, 0.14);
+    draw(x + 68, row, 9, 'F2', String(value).slice(0, 24));
   });
-  y -= 10;
-  paint(0.39, 0.45, 0.55);
-  draw(40, y, 9, 'F2', 'BILLED TO');
-  draw(320, y, 9, 'F2', 'STAY');
+  y -= 58;
+  paint(0.40, 0.46, 0.43);
+  draw(36, y, 8, 'F2', 'BILLED TO');
+  draw(320, y, 8, 'F2', 'STAY');
   y -= 16;
-  paint(0.12, 0.16, 0.22);
-  [facts.guest, facts.phone, facts.email].filter(Boolean).forEach(line => { draw(40, y, 10, 'F1', line); y -= 14; });
-  let stayY = y + 14 * [facts.guest, facts.phone, facts.email].filter(Boolean).length;
-  [when, facts.room && facts.room !== 'Unassigned' ? `Room ${facts.room}` : '', facts.nights ? `${facts.nights} night${facts.nights === 1 ? '' : 's'}` : ''].filter(Boolean).forEach(line => {
-    draw(320, stayY, 10, 'F1', line);
-    stayY -= 14;
-  });
-  y = Math.min(y, stayY) - 16;
-  paint(0.39, 0.45, 0.55);
-  draw(40, y, 9, 'F2', 'DESCRIPTION');
-  drawRight(555, y, 9, 'F2', 'AMOUNT');
-  y -= 8;
-  ops.push('0.80 0.84 0.88 RG', `40 ${y} m 555 ${y} l S`);
-  y -= 18;
-  invoiceRows(facts, invoice).forEach(row => {
-    paint(0.12, 0.16, 0.22);
-    draw(40, y, 10, row.strong ? 'F2' : 'F1', row.label.slice(0, 72));
-    drawRight(555, y, 10, row.strong ? 'F2' : 'F1', row.amount);
-    y -= 16;
-  });
+  paint(0.10, 0.16, 0.14);
+  const billed = [facts.guest, facts.phone, facts.email].filter(Boolean);
+  const stay = [when, facts.room && facts.room !== 'Unassigned' ? `Room ${facts.room}` : '', facts.nights ? `${facts.nights} night${facts.nights === 1 ? '' : 's'}` : ''].filter(Boolean);
+  const lines = Math.max(billed.length, stay.length, 1);
+  for (let index = 0; index < lines; index += 1) {
+    if (billed[index]) draw(36, y, 10, 'F1', billed[index].slice(0, 40));
+    if (stay[index]) draw(320, y, 10, 'F1', stay[index].slice(0, 42));
+    y -= 14;
+  }
   y -= 12;
-  paint(0.39, 0.45, 0.55);
-  draw(40, y, 9, 'F1', `Tax invoice issued by ${hotelName}.`);
+  paint(0.086, 0.220, 0.169);
+  box(36, y - 6, 523, 20);
+  paint(1, 1, 1);
+  draw(48, y, 8, 'F2', 'DESCRIPTION');
+  drawRight(547, y, 8, 'F2', 'AMOUNT');
+  y -= 24;
+  invoiceRows(facts, invoice).forEach(row => {
+    if (y < 78) return;
+    if (row.strong) {
+      paint(0.94, 0.96, 0.93);
+      box(36, y - 5, 523, 18);
+    }
+    paint(0.10, 0.16, 0.14);
+    draw(48, y, 10, row.strong ? 'F2' : 'F1', row.label.slice(0, 64));
+    drawRight(547, y, 10, row.strong ? 'F2' : 'F1', row.amount);
+    y -= 18;
+  });
+  y = Math.max(y - 16, 52);
+  paint(0.40, 0.46, 0.43);
+  draw(36, y, 8, 'F1', `Tax invoice issued by ${hotelName}.`.slice(0, 90));
+  paint(0.086, 0.220, 0.169);
+  box(0, 0, 595, 32);
+  paint(1, 1, 1);
+  draw(36, 13, 9, 'F1', 'Powered by BookStayo');
+  drawRight(559, 13, 9, 'F2', 'bookstayo.com');
   const stream = ops.join('\n');
   const objects = [
     '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',

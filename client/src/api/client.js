@@ -166,6 +166,7 @@ export const api = {
   cancelBooking: (id) => fetchJson(`/bookings/${id}`, { method: 'DELETE' }),
   deleteBooking: (id) => fetchJson(`/bookings/${id}`, { method: 'DELETE' }),
   sendBookingEmail: (id, email) => fetchJson(`/bookings/${id}/send-email`, { method: 'POST', body: JSON.stringify({ email }) }),
+  invoiceLink: (id) => fetchJson(`/bookings/${encodeURIComponent(id)}/invoice-link`, { method: 'POST', body: '{}' }),
   getBookingEmailPreviewUrl: (id) => `${API_BASE}/bookings/${id}/email-preview`,
 
   // Hotels

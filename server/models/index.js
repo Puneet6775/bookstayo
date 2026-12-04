@@ -79,6 +79,7 @@ const RoomSchema = new mongoose.Schema({
     phone: String,
     email: String,
     resId: String,
+    code: String,
     checkIn: String,
     checkOut: String,
     vip: Boolean,
@@ -88,6 +89,7 @@ const RoomSchema = new mongoose.Schema({
   nextStay: {
     guest: String,
     resId: String,
+    code: String,
     checkIn: String,
     checkOut: String
   },
@@ -209,6 +211,8 @@ const LeadSchema = new mongoose.Schema({
 // 6. Invoice Model — Fully Editable & Hotel/Tenant Isolated
 const InvoiceSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
+  code: { type: String, unique: true, sparse: true },
+  shareToken: { type: String, unique: true, sparse: true },
   bookingId: { type: String, required: true },
   hotelId: { type: Number, index: true },
   hotelName: { type: String, default: "" },

@@ -22,6 +22,13 @@ import {
 } from 'lucide-react';
 import { Modal } from '../components/common/Modal';
 
+function invoiceRecorded(invoice) {
+  const status = String(invoice?.status || '').trim().toLowerCase();
+  if (status === 'unpaid') return false;
+  if (status === 'paid' || status === 'partial') return true;
+  return Number(invoice?.paidAmount) > 0;
+}
+
 export function BillingInvoicesPage({
   invoices = [],
   hotels = [],
@@ -46,7 +53,7 @@ export function BillingInvoicesPage({
     queryFn: () => api.getPayments({ hotelId: hotelFilter })
   });
 
-  const filteredInvoices = invoices.filter(inv => {
+  const filteredInvoices = invoices.filter(invoiceRecorded).filter(inv => {
     if (hotelFilter !== 'ALL') {
       if (inv.hotelId != null && String(inv.hotelId) !== String(hotelFilter)) return false;
     }

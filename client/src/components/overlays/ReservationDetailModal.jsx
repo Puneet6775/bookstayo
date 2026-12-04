@@ -73,8 +73,10 @@ export function ReservationDetailModal({ isOpen, onClose, booking, hotels = [], 
   async function sendWhatsApp() {
     setSending('whatsapp');
     try {
-      const file = await openBookingWhatsApp(detail, detail.invoice, hotel);
-      showToast.success(`WhatsApp is open. The invoice is saved as ${file}. Attach that PDF in the chat, then send.`);
+      const invoiceLink = await openBookingWhatsApp(detail, detail.invoice, hotel);
+      showToast.success(invoiceLink
+        ? 'WhatsApp is open. The message includes a link the guest can use to download the invoice.'
+        : 'WhatsApp is open. The invoice link is added after the stay is paid.');
     } catch (error) {
       showToast.error(error.message || 'Could not prepare the WhatsApp confirmation.');
     } finally {

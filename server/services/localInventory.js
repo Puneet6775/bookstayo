@@ -65,6 +65,15 @@ export function shapeInventory(hotels, rawRooms, controls, bookings, dates) {
       shaped.taxAmount = Math.round(shaped.basePrice * shaped.taxRate / 100);
       shaped.totalPrice = shaped.basePrice + shaped.taxAmount; shaped.priceWithTax=shaped.totalPrice;
       shaped.memberNumbers = members.map(r=>r.number);
+      const stayFor = (resId) => bookings.find((stay) => stay.id === resId);
+      if (shaped.currentOccupant?.resId) {
+        const stay = stayFor(shaped.currentOccupant.resId);
+        if (stay?.code) shaped.currentOccupant = { ...shaped.currentOccupant, code: stay.code };
+      }
+      if (shaped.nextStay?.resId) {
+        const stay = stayFor(shaped.nextStay.resId);
+        if (stay?.code) shaped.nextStay = { ...shaped.nextStay, code: stay.code };
+      }
       const caps = members.map((r) => Number(r.maxOcc) || 0);
       // The old site's room radio stored data-max-guests="1" on every type, including chalets.
       const scrapedSingleGuest = caps.every((n) => n === 1) && members.every((r) => String(r.sourceData?.quickFacts?.['data-max-guests'] ?? '') === '1');

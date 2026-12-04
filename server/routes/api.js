@@ -44,6 +44,7 @@ import {
   resolveSmtpConfig
 } from '../services/emailService.js';
 import { buildInvoicePdf, invoiceFileName } from '../../client/src/utils/bookingDocument.js';
+import { createInvoiceRecord, ensureInvoiceIdentity, invoiceIsSettled, publicInvoiceNumber, publicOrigin } from '../services/invoiceCode.js';
 import { canTextCancellation, textGuest } from '../services/msg91.js';
 import { applyStayRecord } from '../services/stayLog.js';
 import { inHotelScope, proofForHotel, proofsForBooking, proofsForGuest, saveHotelProof } from '../services/idProof.js';
@@ -508,6 +509,60 @@ async function bookingForIdProof(req) {
   return booking;
 }
 
+async function invoiceForBooking(booking) {
+  if (booking.paymentStatus !== 'PAID') {
+    const error = new Error('The invoice is created when the payment is recorded.');
+    error.statusCode = 409;
+    throw error;
+  }
+  const existing = await Invoice.findOne({ bookingId: booking.id });
+  if (existing) {
+    if (existing.status !== 'Paid') {
+      existing.status = 'Paid';
+      existing.paidAmount = existing.total || booking.amount;
+      existing.balance = 0;
+      await existing.save();
+    }
+    return ensureInvoiceIdentity(existing);
+  }
+  return createInvoiceRecord({
+    bookingId: booking.id,
+    hotelId: booking.hotelId,
+    hotelName: booking.hotelName,
+    tenantId: booking.tenantId,
+    guestName: booking.guest || 'Guest',
+    guestEmail: booking.email || '',
+    guestPhone: booking.phone || '',
+    roomNumber: booking.roomNumber || '',
+    roomType: booking.roomType || '',
+    checkIn: booking.checkIn,
+    checkOut: booking.checkOut,
+    date: booking.createdDate,
+    items: [{ desc: booking.roomType || 'Accommodation', qty: booking.nights || 1, rate: booking.amount, amount: booking.amount }],
+    subtotal: booking.amount,
+    tax: 0,
+    total: booking.amount,
+    paidAmount: booking.paidAmount || booking.amount,
+    balance: 0,
+    status: 'Paid',
+    paymentMethod: booking.paymentStatus || 'Recorded'
+  }, booking.createdDate);
+}
+
+router.post('/bookings/:id/invoice-link', requireAuth, requirePermission('bookings.view'), async (req, res) => {
+  try {
+    const booking = await bookingForIdProof(req);
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    const invoice = await invoiceForBooking(booking);
+    res.json({
+      url: `${publicOrigin(req)}/api/invoices/share/${invoice.shareToken}`,
+      invoiceNumber: publicInvoiceNumber(invoice)
+    });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.statusCode ? err.message : 'Internal Server Error' });
+  }
+});
+
 router.get('/bookings/:id/id-proofs', requireAuth, requirePermission('bookings.view'), async (req, res) => {
   try {
     const booking = await bookingForIdProof(req);
@@ -551,8 +606,8 @@ router.post('/bookings/:id/send-email', requireAuth, requirePermission('bookings
     }
     const recipient = String(req.body.email || booking.email || '').trim();
     if (!recipient.includes('@')) return res.status(400).json({ error: 'This reservation has no guest email.' });
-    const stored = await Invoice.findOne({ bookingId: booking.id }).lean();
-    const invoice = stored || {
+    const stored = await Invoice.findOne({ bookingId: booking.id });
+    const invoice = stored ? await ensureInvoiceIdentity(stored) : {
       id: `INV-${booking.id}`,
       guestName: booking.guest,
       guestEmail: recipient,
@@ -715,6 +770,7 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
         nextStay: {
           guest: newBooking.guest,
           resId: newBooking.id,
+          code: newBooking.code || '',
           checkIn: newBooking.checkIn,
           checkOut: newBooking.checkOut
         }
@@ -723,7 +779,6 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
     );
 
     // 4. Create Hotel-wise Invoice in MongoDB
-    const invoiceId = `INV-H${assignedHotelId}-${Date.now().toString().slice(-6)}`;
     const lineNights = Number(nights) || 1;
     const match = hotels.find(h=>Number(h.hotelId)===assignedHotelId);
     const matchedRoomType = match?.roomTypes?.find((rt) => rt.name === newBooking.roomType);
@@ -734,8 +789,7 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
       ? Number(req.body.tax)
       : Math.round(numAmount * (applicableTaxRate / 100));
     const calculatedTotal = numAmount + calculatedTax;
-    const newInvoice = await Invoice.create({
-      id: invoiceId,
+    const newInvoice = numPaid >= calculatedTotal && calculatedTotal > 0 ? await createInvoiceRecord({
       bookingId: newBookingId,
       hotelId: assignedHotelId,
       hotelName: assignedHotelName,
@@ -762,11 +816,11 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
       tax: calculatedTax,
       discount: 0,
       total: calculatedTotal,
-      paidAmount: numPaid,
-      balance: Math.max(0, calculatedTotal - numPaid),
-      paymentMethod: numPaid > 0 ? 'Card / UPI' : 'Pending',
-      status: numPaid >= calculatedTotal ? 'Paid' : numPaid > 0 ? 'Partial' : 'Unpaid'
-    });
+      paidAmount: calculatedTotal,
+      balance: 0,
+      paymentMethod: 'Card / UPI',
+      status: 'Paid'
+    }, newBooking.createdDate) : null;
 
     // Log & notify
     await Notification.create({
@@ -789,12 +843,12 @@ router.post('/bookings', requireAuth, requirePermission('bookings.create'), asyn
       hotelId: assignedHotelId,
       tenantId: newBooking.tenantId,
       bookingId: newBooking.id,
-      invoiceId,
+      invoiceId: newInvoice?.id || '',
       reference: newBooking.id,
       checkIn: newBooking.checkIn,
       checkOut: newBooking.checkOut,
       room: newBooking.roomType,
-      amount: newInvoice.total
+      amount: newInvoice?.total || newBooking.amount
     });
 
     res.status(201).json({
@@ -859,7 +913,7 @@ router.put('/bookings/:id', requireAuth, requirePermission('bookings.edit'), asy
     // Room-type bookings can reference a virtual inventory card rather than a physical room number.
     if(statusChange==='CHECKED IN') {
       const specific=await Room.exists({hotelId:booking.hotelId,number:booking.roomNumber,retired:{$ne:true}});
-      await Room.findOneAndUpdate({hotelId:booking.hotelId,...(specific?{number:booking.roomNumber}:{type:booking.roomType,retired:{$ne:true}})},{$set:{status:'Occupied',currentOccupant:{guestId:booking.guestId,name:booking.guest,resId:booking.id,checkIn:booking.checkIn,checkOut:booking.checkOut}}});
+      await Room.findOneAndUpdate({hotelId:booking.hotelId,...(specific?{number:booking.roomNumber}:{type:booking.roomType,retired:{$ne:true}})},{$set:{status:'Occupied',currentOccupant:{guestId:booking.guestId,name:booking.guest,resId:booking.id,code:booking.code||'',checkIn:booking.checkIn,checkOut:booking.checkOut}}});
     }
     if(statusChange==='CHECKED OUT'&&previousStatus!=='CHECKED OUT') {
       let remaining=Math.max(1,Number(booking.quantity)||1);
@@ -970,6 +1024,55 @@ router.delete('/bookings/:id', requireAuth, requirePermission('bookings.cancel')
 // ============================================================================
 // 3. EDITABLE INVOICES & BILLING — Hotel Wise
 // ============================================================================
+const SHARE_TOKEN = /^[A-Za-z0-9_-]{20,80}$/;
+
+router.get('/invoices/share/:token', async (req, res) => {
+  try {
+    const token = String(req.params.token || '');
+    if (!SHARE_TOKEN.test(token)) return res.status(404).json({ error: 'Invoice not found' });
+    const invoice = await Invoice.findOne({ shareToken: token });
+    if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+    const ready = await ensureInvoiceIdentity(invoice);
+    const booking = await Booking.findOne({ id: ready.bookingId }).lean();
+    const hotel = ready.hotelId != null ? await Hotel.findOne({ hotelId: Number(ready.hotelId) }).lean() : null;
+    const settings = await WebsiteSettings.findOne({ key: 'main' }).select('published.phone published.email').lean();
+    const hotelPhone = reachablePhone(hotel?.phone) || settings?.published?.phone || defaultWebsite.phone;
+    const hotelEmail = hotel?.email || settings?.published?.email || defaultWebsite.email;
+    const bookingForPdf = {
+      ...(booking || {}),
+      id: booking?.id || ready.bookingId,
+      code: booking?.code || '',
+      guest: booking?.guest || ready.guestName,
+      phone: booking?.phone || ready.guestPhone,
+      email: booking?.email || ready.guestEmail,
+      hotelName: booking?.hotelName || ready.hotelName,
+      roomNumber: booking?.roomNumber || ready.roomNumber,
+      roomType: booking?.roomType || ready.roomType,
+      checkIn: booking?.checkIn || ready.checkIn,
+      checkOut: booking?.checkOut || ready.checkOut,
+      nights: booking?.nights,
+      amount: booking?.amount ?? ready.total,
+      paidAmount: booking?.paidAmount ?? ready.paidAmount,
+      balance: booking?.balance ?? ready.balance,
+      paymentStatus: booking?.paymentStatus || ready.status,
+      createdDate: booking?.createdDate || ready.date
+    };
+    const file = invoiceFileName(bookingForPdf).replace(/["\r\n]/g, '');
+    const bytes = buildInvoicePdf(bookingForPdf, ready.toObject(), {
+      phone: hotelPhone,
+      address: hotel?.address,
+      email: hotelEmail,
+      gstin: hotel?.gstin
+    });
+    res.set('Cache-Control', 'private, no-store')
+      .set('Content-Type', 'application/pdf')
+      .set('Content-Disposition', `attachment; filename="${file}"`)
+      .send(Buffer.from(bytes));
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.statusCode ? err.message : 'Internal Server Error' });
+  }
+});
+
 router.get('/invoices', requireAuth, requirePermission('billing.view'), async (req, res) => {
   try {
     const isSuper = isSuperadminRole(req.admin.role);
@@ -1055,6 +1158,9 @@ router.post('/invoices', requireAuth, requirePermission('invoices.create'), asyn
     const calculatedTotal = Math.max(0, calculatedSubtotal + calculatedTax - Number(discount || 0));
     const numPaid = Number(paidAmount || 0);
     const balance = Math.max(0, calculatedTotal - numPaid);
+    if (!(numPaid > 0)) {
+      return res.status(400).json({ error: 'An invoice is created when the payment is recorded.' });
+    }
 
     const invoiceId = req.body.id || `INV-H${assignedHotelId}-${Date.now().toString().slice(-6)}`;
 
@@ -1147,8 +1253,16 @@ router.put('/invoices/:id', requireAuth, requirePermission('invoices.edit'), asy
         return res.status(403).json({ error: 'Access denied: Invoice belongs to another hotel property' });
       }
       Object.assign(invoice, updateData);
+      if (!invoiceIsSettled(invoice)) {
+        await Invoice.deleteOne({ _id: invoice._id });
+        await logAudit(req.admin.name, 'INVOICE REMOVED', `${id} was removed because it is unpaid`, invoice.hotelId, invoice.hotelName);
+        return res.json({ id, removed: true });
+      }
       await invoice.save();
     } else {
+      if (!invoiceIsSettled(updateData)) {
+        return res.status(400).json({ error: 'An invoice is created when the payment is recorded.' });
+      }
       // Upsert into MongoDB if was originally a derived BookStayo order folio
       const assignedHotelId = isSuper
         ? (updateData.hotelId != null ? Number(updateData.hotelId) : (scopeHotelId || 1))
@@ -1210,6 +1324,10 @@ router.post('/invoices/pay', requireAuth, requirePermission('invoices.pay'), asy
       await b.save();
     }
 
+    if (!inv && b && b.paymentStatus === 'PAID') {
+      inv = await invoiceForBooking(b);
+    }
+
     // Record Payment transaction
     const targetHotelId = inv?.hotelId != null ? inv.hotelId : (req.admin.hotelId != null ? Number(req.admin.hotelId) : null);
     const targetHotelName = inv?.hotelName || req.admin.hotelName || '';
@@ -1221,8 +1339,8 @@ router.post('/invoices/pay', requireAuth, requirePermission('invoices.pay'), asy
         hotelId: targetHotelId,
         hotelName: targetHotelName,
         tenantId: targetTenantId,
-        bookingId: inv?.bookingId || '',
-        invoiceId: invoiceId || '',
+        bookingId: inv?.bookingId || b?.id || '',
+        invoiceId: inv?.id || invoiceId || '',
         guestName: inv?.guestName || 'Valued Guest',
         guestEmail: inv?.guestEmail || '',
         guestPhone: inv?.guestPhone || '',
@@ -1262,7 +1380,8 @@ router.post('/invoices/refund', requireAuth, requirePermission('invoices.pay'), 
     inv.paidAmount = Math.max(0, Math.round((paid - numAmount) * 100) / 100);
     inv.balance = Math.max(0, Math.round((Number(inv.total || 0) - inv.paidAmount) * 100) / 100);
     inv.status = inv.paidAmount <= 0 ? 'Unpaid' : inv.balance === 0 ? 'Paid' : 'Partial';
-    await inv.save();
+    if (invoiceIsSettled(inv)) await inv.save();
+    else await Invoice.deleteOne({ _id: inv._id });
 
     const booking = await Booking.findOne({ id: inv.bookingId });
     if (booking) {
@@ -3822,6 +3941,7 @@ router.get('/search', requireAuth, async (req, res) => {
     const matchingBookings = bookings.filter(b =>
       String(b.guest || '').toLowerCase().includes(q) ||
       String(b.id || '').toLowerCase().includes(q) ||
+      String(b.code || '').toLowerCase().includes(q) ||
       String(b.phone || '').toLowerCase().includes(q) ||
       String(b.roomNumber || '').toLowerCase().includes(q)
     ).slice(0, 5);

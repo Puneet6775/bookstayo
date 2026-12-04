@@ -1,4 +1,5 @@
 import { RoomPriceEditor } from '../components/common/RoomPriceEditor';
+import { publicBookingId } from '../utils/bookingDocument';
 import React, { useState, useEffect } from 'react';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
@@ -744,7 +745,7 @@ function RoomCard({ room, nights = 2, stayDates, onSelectRoom, onBookRoom, canMa
               <User className="w-3 h-3 text-blue-600 shrink-0" />
               <span className="font-bold truncate">{room.currentOccupant.name}</span>
             </div>
-            <span className="font-mono text-[10px] text-blue-600 shrink-0">{room.currentOccupant.resId}</span>
+            <span className="font-mono text-[10px] text-blue-600 shrink-0">{publicBookingId(room.currentOccupant)}</span>
           </div>
         ) : isAvailable ? (
           <div className="p-2 bg-emerald-50/40 border border-emerald-100 rounded-xl text-[11px] text-emerald-800 flex items-center justify-between">

@@ -609,6 +609,7 @@ export function mapHotelsToRooms(hotels = [], bookings = [], today = todayISO(),
 
     const reservation = {
       id: booking.id,
+      code: booking.code || '',
       guest: booking.guest,
       guestId: booking.guestId,
       phone: booking.phone,
@@ -632,6 +633,7 @@ export function mapHotelsToRooms(hotels = [], bookings = [], today = todayISO(),
         phone: booking.phone,
         email: booking.email,
         resId: booking.id,
+        code: booking.code || '',
         checkIn: booking.checkIn,
         checkOut: booking.checkOut,
         vip: Boolean(booking.vip),
@@ -644,6 +646,7 @@ export function mapHotelsToRooms(hotels = [], bookings = [], today = todayISO(),
         room.nextStay = {
           guest: booking.guest,
           resId: booking.id,
+          code: booking.code || '',
           checkIn: booking.checkIn,
           checkOut: booking.checkOut
         };
@@ -742,7 +745,7 @@ export function deriveGuests(bookings = []) {
 }
 
 export function deriveInvoices(bookings = []) {
-  return bookings.map((booking) => {
+  return bookings.filter((booking) => booking.paymentStatus === 'PAID').map((booking) => {
     const items = (booking.rooms && booking.rooms.length
       ? booking.rooms
       : [{ roomType: booking.roomType, nights: booking.nights, price: booking.amount }]

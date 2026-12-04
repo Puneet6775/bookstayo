@@ -3,6 +3,7 @@ import { Card } from '../common/Card';
 import { Badge } from '../common/Badge';
 import { Tabs } from '../common/Tabs';
 import { TodaysBookingsTableSkeleton } from '../common/Skeleton';
+import { publicBookingId } from '../../utils/bookingDocument';
 
 export function TodaysBookingsTable({ bookings = [], isLoading = false, onSelectBooking, onSelectRoom }) {
   if (isLoading) {
@@ -90,7 +91,7 @@ export function TodaysBookingsTable({ bookings = [], isLoading = false, onSelect
                   className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
                 >
                   <td className="py-3.5 px-5 font-bold text-slate-900 group-hover:text-lime-700">
-                    {b.id}
+                    {publicBookingId(b)}
                   </td>
                   <td className="py-3.5 px-4 font-bold text-slate-800">
                     <div className="flex items-center gap-1.5">

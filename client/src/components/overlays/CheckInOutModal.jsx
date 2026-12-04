@@ -8,6 +8,7 @@ import { ContactActions } from '../common/ContactActions';
 import { initiateRazorpayPayment } from '../../utils/razorpay';
 import { showToast } from '../common/Toast';
 import { IdProofPanel } from './IdProofPanel';
+import { publicBookingId } from '../../utils/bookingDocument';
 
 export function CheckInOutModal({
   isOpen,
@@ -73,7 +74,7 @@ export function CheckInOutModal({
       isOpen={isOpen}
       onClose={onClose}
       title={isCheckInMode ? `Guest Check-In Desk` : `Guest Check-Out & Folio Settlement`}
-      subtitle={booking ? `${booking.guest} • ${booking.id} • ${booking.hotelName || ''} ${booking.roomNumber && booking.roomNumber !== 'Unassigned' ? `• Room ${booking.roomNumber}` : `• ${booking.roomType || 'Unassigned'}`}` : 'Front Desk Operation'}
+      subtitle={booking ? `${booking.guest} • ${publicBookingId(booking)} • ${booking.hotelName || ''} ${booking.roomNumber && booking.roomNumber !== 'Unassigned' ? `• Room ${booking.roomNumber}` : `• ${booking.roomType || 'Unassigned'}`}` : 'Front Desk Operation'}
       maxWidth="max-w-xl"
     >
       <div className="space-y-5">
@@ -109,7 +110,7 @@ export function CheckInOutModal({
             hotelName={booking.hotelName}
             checkIn={booking.checkIn}
             checkOut={booking.checkOut}
-            bookingId={booking.id}
+            bookingId={publicBookingId(booking)}
             roomType={booking.roomType}
             showLabels
             actions={['whatsapp', 'email', 'call']}

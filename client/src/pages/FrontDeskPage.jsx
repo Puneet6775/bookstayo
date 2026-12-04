@@ -5,6 +5,7 @@ import { Button } from '../components/common/Button';
 import { Tabs } from '../components/common/Tabs';
 import { Key, UserCheck, LogOut, Search, Plus } from 'lucide-react';
 import { ContactActions } from '../components/common/ContactActions';
+import { publicBookingId } from '../utils/bookingDocument';
 
 export function FrontDeskPage({
   bookings = [],
@@ -44,6 +45,7 @@ export function FrontDeskPage({
     currentList = currentList.filter(b =>
       b.guest?.toLowerCase().includes(q) ||
       b.id?.toLowerCase().includes(q) ||
+      b.code?.toLowerCase().includes(q) ||
       b.roomNumber?.includes(q) ||
       b.phone?.includes(q)
     );
@@ -144,7 +146,7 @@ export function FrontDeskPage({
                       <h4 className="font-bold text-slate-900 text-sm">{b.guest}</h4>
                       {b.vip && <Badge variant="VIP GUEST" size="xs">VIP</Badge>}
                     </div>
-                    <p className="text-xs text-slate-400 font-medium">{b.id} • {b.source}</p>
+                    <p className="text-xs text-slate-400 font-medium">{publicBookingId(b)} • {b.source}</p>
                   </div>
                   <Badge variant={b.status}>{b.status}</Badge>
                 </div>
@@ -197,7 +199,7 @@ export function FrontDeskPage({
                   hotelName={b.hotelName}
                   checkIn={b.checkIn}
                   checkOut={b.checkOut}
-                  bookingId={b.id}
+                  bookingId={publicBookingId(b)}
                   roomType={b.roomType}
                   showLabels
                   actions={['whatsapp', 'email', 'call']}

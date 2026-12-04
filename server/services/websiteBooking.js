@@ -5,6 +5,7 @@ import { todayISO } from './bookstayoMappers.js';
 import { createRazorpayOrder, verifyPaymentSignature } from './razorpayService.js';
 import { sendBookingConfirmationEmail } from './emailService.js';
 import { createBookingRecord, findBookingByReference, publicBookingId } from './bookingCode.js';
+import { createInvoiceRecord, ensureInvoiceIdentity, publicInvoiceNumber } from './invoiceCode.js';
 import { textGuest } from './msg91.js';
 import { ENV } from '../config/env.js';
 export function guestDetails(body, { address = false } = {}) {
@@ -56,26 +57,19 @@ export async function reserveWebsite(body) {
     if(!q.hotel.site.allowPayAtProperty)throw fail('This property accepts enquiries only. Please contact the team to book.',409);
     if(Number(body.acceptedTotal)!==q.total)throw fail('The price changed. Review the updated quote before reserving.',409);
     if(body.acceptPolicies!==true)throw fail('Accept the property and booking terms before reserving.');
-    const guestId=`G-${randomUUID()}`, invoiceId=`INV-${randomUUID()}`;
+    const guestId=`G-${randomUUID()}`;
     let booking;
-    let id;
     try {
       booking=await createBookingRecord({websiteRequestKey:key,guest:guest.name,guestId,email:guest.email,phone:guest.phone,hotelId:q.hotel.hotelId,hotelName:q.hotel.name,
         tenantId:`HTL-${String(q.hotel.hotelId).padStart(3,'0')}`,roomNumber:q.selected.number,roomType:q.selected.type,optionValueId:q.selected.optionValueId,
         quantity:q.quantity,adults:q.adults,children:q.children,checkIn:q.dates.checkin,checkOut:q.dates.checkout,nights:q.nights,
         checkInTime:q.hotel.checkInTime,checkOutTime:q.hotel.checkOutTime,source:'BookStayo Website',origin:'local',status:'EXPECTED',
         paymentStatus:'PENDING',amount:q.total,paidAmount:0,balance:q.total,specialRequests:String(body.message||'').slice(0,3000),assignedStaff:'',createdDate:todayISO()});
-      id=booking.id;
-      await Invoice.create({id:invoiceId,bookingId:id,hotelId:q.hotel.hotelId,hotelName:q.hotel.name,tenantId:booking.tenantId,
-        guestName:guest.name,guestEmail:guest.email,guestPhone:guest.phone,roomNumber:q.selected.number,roomType:q.selected.type,
-        checkIn:q.dates.checkin,checkOut:q.dates.checkout,subtotal:q.subtotal,taxRate:q.hotel.taxRate,tax:q.tax,total:q.total,paidAmount:0,balance:q.total,
-        paymentMethod:'Pay at property',status:'Unpaid',terms:q.hotel.site.policies,
-        items:[{desc:`${q.selected.type} · ${q.quantity} room(s) · ${q.nights} night(s)`,qty:q.quantity*q.nights,rate:q.subtotal/(q.quantity*q.nights),amount:q.subtotal}]});
     } catch(error) {
-      if(booking)await Booking.deleteOne({id});
-      await Invoice.deleteOne({id:invoiceId});
+      if(booking)await Booking.deleteOne({id:booking.id});
       throw error;
     }
+    const id=booking.id;
     // The reservation and invoice are durable before optional CRM side effects.
     await Promise.allSettled([
       Guest.create({id:guestId,hotelId:q.hotel.hotelId,hotelName:q.hotel.name,name:guest.name,email:guest.email,phone:guest.phone,totalStays:0,totalSpent:0}),
@@ -98,24 +92,18 @@ function paymentView(booking, payment, order) {
 }
 
 async function createHeldBooking(q, guest, key, message) {
-  const guestId=`G-${randomUUID()}`, invoiceId=`INV-${randomUUID()}`;
+  const guestId=`G-${randomUUID()}`;
   const booking=await createBookingRecord({websiteRequestKey:key,guest:guest.name,guestId,email:guest.email,phone:guest.phone,hotelId:q.hotel.hotelId,hotelName:q.hotel.name,
     tenantId:`HTL-${String(q.hotel.hotelId).padStart(3,'0')}`,roomNumber:q.selected.number,roomType:q.selected.type,optionValueId:q.selected.optionValueId,
     quantity:q.quantity,adults:q.adults,children:q.children,checkIn:q.dates.checkin,checkOut:q.dates.checkout,nights:q.nights,
     checkInTime:q.hotel.checkInTime,checkOutTime:q.hotel.checkOutTime,source:'BookStayo Website',origin:'local',status:'EXPECTED',
     paymentStatus:'PENDING',amount:q.total,paidAmount:0,balance:q.total,specialRequests:String(message||'').slice(0,3000),assignedStaff:'',createdDate:todayISO(),holdExpiresAt:new Date(Date.now()+HOLD_MS)});
-  const id=booking.id;
-  const invoice=await Invoice.create({id:invoiceId,bookingId:id,hotelId:q.hotel.hotelId,hotelName:q.hotel.name,tenantId:booking.tenantId,
-    guestName:guest.name,guestEmail:guest.email,guestPhone:guest.phone,guestAddress:guest.address||'',roomNumber:q.selected.number,roomType:q.selected.type,
-    checkIn:q.dates.checkin,checkOut:q.dates.checkout,subtotal:q.subtotal,taxRate:q.hotel.taxRate,tax:q.tax,total:q.total,paidAmount:0,balance:q.total,
-    paymentMethod:'Razorpay',status:'Unpaid',terms:q.hotel.site.policies,
-    items:[{desc:`${q.selected.type} · ${q.quantity} room(s) · ${q.nights} night(s)`,qty:q.quantity*q.nights,rate:q.subtotal/(q.quantity*q.nights),amount:q.subtotal}]});
   await Promise.allSettled([
     Guest.create({id:guestId,hotelId:q.hotel.hotelId,hotelName:q.hotel.name,name:guest.name,email:guest.email,phone:guest.phone,address:guest.address||'',totalStays:0,totalSpent:0}),
     Notification.create({id:randomUUID(),hotelId:q.hotel.hotelId,hotelName:q.hotel.name,category:'Bookings',title:'Website booking started',desc:`${guest.name} · ${q.hotel.name} · ${q.quantity} room(s)`,unread:true}),
-    AuditLog.create({id:randomUUID(),hotelId:q.hotel.hotelId,user:'BookStayo Website',action:'WEBSITE BOOKING',target:id})
+    AuditLog.create({id:randomUUID(),hotelId:q.hotel.hotelId,user:'BookStayo Website',action:'WEBSITE BOOKING',target:booking.id})
   ]);
-  return {booking,invoice};
+  return {booking};
 }
 
 export async function startWebsitePayment(body) {
@@ -144,18 +132,18 @@ export async function startWebsitePayment(body) {
     if(duplicate?.paymentStatus==='PENDING')await release(duplicate);
     const q=await publicQuote(body);
     if(Number(body.acceptedTotal)!==q.total)throw fail('The price changed. Review the updated total before paying.',409);
-    const {booking,invoice}=await createHeldBooking(q,guest,key,body.message);
+    const {booking}=await createHeldBooking(q,guest,key,body.message);
     const discardHold=()=>Promise.all([
-      Booking.deleteOne({id:booking.id}),Invoice.deleteOne({id:invoice.id}),Guest.deleteOne({id:booking.guestId}),Notification.deleteMany({target:booking.id})
+      Booking.deleteOne({id:booking.id}),Invoice.deleteMany({bookingId:booking.id}),Guest.deleteOne({id:booking.guestId}),Notification.deleteMany({target:booking.id})
     ]);
     try {
-      const order=await createRazorpayOrder({amount:q.total,currency:'INR',receipt:booking.id.replace(/[^a-zA-Z0-9_]/g,'').slice(0,40),notes:{bookingId:booking.id,invoiceId:invoice.id,guestName:guest.name}});
+      const order=await createRazorpayOrder({amount:q.total,currency:'INR',receipt:booking.id.replace(/[^a-zA-Z0-9_]/g,'').slice(0,40),notes:{bookingId:booking.id,guestName:guest.name}});
       if(order.isSimulated||String(order.id||'').startsWith('order_test_')){
         await discardHold();
         throw fail('Razorpay rejected the payment keys, so this stay was not booked.');
       }
       const payment=await Payment.create({id:`PAY-${randomUUID()}`,hotelId:q.hotel.hotelId,hotelName:q.hotel.name,tenantId:booking.tenantId,
-        razorpayOrderId:order.id,bookingId:booking.id,invoiceId:invoice.id,guestName:guest.name,guestEmail:guest.email,guestPhone:guest.phone,
+        razorpayOrderId:order.id,bookingId:booking.id,invoiceId:'',guestName:guest.name,guestEmail:guest.email,guestPhone:guest.phone,
         amount:q.total,amountInPaise:order.amount,currency:order.currency||'INR',status:'created',method:'razorpay',receipt:order.receipt||booking.id,
         notes:{address:guest.address}});
       return paymentView(booking,payment,order);
@@ -187,17 +175,25 @@ export async function confirmWebsitePayment(body) {
     booking.balance=0;
     booking.holdExpiresAt=undefined;
     await booking.save();
-    const invoice=await Invoice.findOne({bookingId:booking.id});
-    if(invoice){
-      invoice.paidAmount=invoice.total;
-      invoice.balance=0;
-      invoice.status='Paid';
-      invoice.paymentMethod='Razorpay';
-      await invoice.save();
-      const hotel=await Hotel.findOne({hotelId:booking.hotelId}).select('smtp').lean();
-      sendBookingConfirmationEmail({booking,invoice,customConfig:hotel?.smtp?.user?hotel.smtp:null}).catch(error=>console.error('Booking confirmation email failed:',error.message));
+    let ready=await Invoice.findOne({bookingId:booking.id});
+    if(ready){
+      ready.paidAmount=ready.total||booking.amount;
+      ready.balance=0;
+      ready.status='Paid';
+      ready.paymentMethod='Razorpay';
+      await ready.save();
+    }else{
+      ready=await createInvoiceRecord({bookingId:booking.id,hotelId:booking.hotelId,hotelName:booking.hotelName,tenantId:booking.tenantId,
+        guestName:booking.guest,guestEmail:booking.email,guestPhone:booking.phone,roomNumber:booking.roomNumber,roomType:booking.roomType,
+        checkIn:booking.checkIn,checkOut:booking.checkOut,date:booking.createdDate,subtotal:booking.amount,tax:0,total:booking.amount,
+        paidAmount:booking.amount,balance:0,paymentMethod:'Razorpay',status:'Paid',
+        items:[{desc:booking.roomType||'Accommodation',qty:booking.nights||1,rate:booking.amount,amount:booking.amount}]},booking.createdDate);
     }
-    textGuest({kind:'booking',phone:booking.phone,name:booking.guest,hotelName:booking.hotelName,hotelId:booking.hotelId,tenantId:booking.tenantId,bookingId:booking.id,invoiceId:invoice?.id||'',reference:publicBookingId(booking),checkIn:booking.checkIn,checkOut:booking.checkOut,room:booking.roomType,amount:booking.amount});
+    ready=await ensureInvoiceIdentity(ready);
+    if(payment.invoiceId!==ready.id){payment.invoiceId=ready.id;await payment.save();}
+    const hotel=await Hotel.findOne({hotelId:booking.hotelId}).select('smtp').lean();
+    sendBookingConfirmationEmail({booking,invoice:ready,customConfig:hotel?.smtp?.user?hotel.smtp:null}).catch(error=>console.error('Booking confirmation email failed:',error.message));
+    textGuest({kind:'booking',phone:booking.phone,name:booking.guest,hotelName:booking.hotelName,hotelId:booking.hotelId,tenantId:booking.tenantId,bookingId:booking.id,invoiceId:publicInvoiceNumber(ready),reference:publicBookingId(booking),checkIn:booking.checkIn,checkOut:booking.checkOut,room:booking.roomType,amount:booking.amount});
     Guest.updateOne({id:booking.guestId},{$inc:{totalStays:1,totalSpent:booking.amount}}).catch(()=>{});
   }
   return paymentView(booking,payment);

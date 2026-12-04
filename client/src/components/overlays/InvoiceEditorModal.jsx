@@ -155,6 +155,10 @@ export function InvoiceEditorModal({
       showToast({ title: 'Guest name is required', type: 'error' });
       return;
     }
+    if (!(Number(formData.paidAmount) > 0)) {
+      showToast({ title: 'An invoice is created when the payment is recorded.', type: 'error' });
+      return;
+    }
 
     const payload = {
       ...formData,

@@ -1,4 +1,5 @@
-import { buildInvoicePdf, confirmationText, contactPhone, invoiceFileName } from './bookingDocument';
+import { api } from '../api/client';
+import { confirmationText, contactPhone } from './bookingDocument';
 import { canEmail, openEmail, openWhatsApp, toWhatsAppNumber } from './contact';
 
 export async function publishedContactPhone() {
@@ -18,25 +19,20 @@ async function resolvedHotel(booking, invoice, hotel) {
   return { ...(hotel || {}), phone };
 }
 
-function saveInvoicePdf(bytes, name) {
-  const blob = new Blob([bytes], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
 export async function openBookingWhatsApp(booking, invoice, hotel) {
   if (!toWhatsAppNumber(booking?.phone)) throw new Error('This reservation has no guest phone.');
   const property = await resolvedHotel(booking, invoice, hotel);
-  const name = invoiceFileName(booking, property);
-  saveInvoicePdf(buildInvoicePdf(booking, invoice, property), name);
-  openWhatsApp({ phone: booking.phone, text: confirmationText(booking, invoice, property) });
-  return name;
+  let link = { url: '', invoiceNumber: '' };
+  try {
+    link = await api.invoiceLink(booking.id || booking.code);
+  } catch (error) {
+    if (error.status !== 409) throw error;
+  }
+  const billed = link.invoiceNumber
+    ? { ...(invoice || {}), id: link.invoiceNumber, code: link.invoiceNumber }
+    : { ...(invoice || {}), id: '', code: '' };
+  openWhatsApp({ phone: booking.phone, text: confirmationText(booking, billed, property, link.url) });
+  return link.url;
 }
 
 export async function openBookingEmail(booking, invoice, hotel) {

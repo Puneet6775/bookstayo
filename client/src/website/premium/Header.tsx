@@ -300,7 +300,7 @@ export function Header() {
                 <strong>{accountEmail || session.name}</strong>
                 <Link to="/account#profile" role="menuitem"><UserRound size={22} /><span><b>My Profile</b><small>Manage your profile, traveller details, login details and password</small></span></Link>
                 <Link to="/account#wishlist" role="menuitem"><Heart size={22} /><span><b>Wishlist</b><small>Save your favorite hotels and homestays. Share with loved ones and plan your trip together.</small></span></Link>
-                <Link to="/account#trips" role="menuitem"><Ticket size={22} /><span><b>My Trips</b><small>See booking details, Print e-ticket, Cancel Booking, Modify Booking, Check Refund Status & more.</small></span></Link>
+                <Link to="/account#trips" role="menuitem"><Ticket size={22} /><span><b>My Trips</b><small>Open the invoice for a booking, cancel, request a change, and check a refund.</small></span></Link>
               </div>
             )}
           </div>

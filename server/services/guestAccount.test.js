@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { phoneDigits, registrationInput, parseUserId, hashCode, codesMatch, profilePatch, publicProfile } from './guestAccount.js';
+import { phoneDigits, registrationInput, parseUserId, hashCode, codesMatch, profilePatch, publicProfile, guestInvoice } from './guestAccount.js';
 
 test('phone keeps the mobile number from a country-code entry', () => {
   assert.equal(phoneDigits('+91 70377 24266'), '7037724266');
@@ -48,6 +48,19 @@ test('profile keeps traveller details and does not call an added document verifi
   assert.equal(publicProfile({ ...patch, email: 'asha@example.com', phone: '9876543210', verified: true, verifyChannel: 'email', emailVerified: true }).documents[0].status, 'On file');
   assert.equal(publicProfile({ name: 'Asha', email: 'asha@example.com', verified: true, verifyChannel: 'email', emailVerified: true }).emailVerified, true);
   assert.throws(() => profilePatch({ documents: [{ kind: 'Passport', number: '12', nameOnDocument: 'Asha Rao' }] }), /document number/);
+});
+
+test('a guest invoice is the bill, without the hotel bank account', () => {
+  const view = guestInvoice({
+    id: 'INV-1', date: '2026-12-04', guestAddress: 'Goa', items: [{ desc: 'Arya Quadruple', amount: 10500 }],
+    subtotal: 10500, taxRate: 12, tax: 1260, discount: 0, total: 11760, paidAmount: 11760, balance: 0,
+    gstin: '29ABCDE1234F1Z5', status: 'Paid', bankDetails: { accountNumber: '50200084729104' }
+  }, null);
+  assert.equal(view.id, 'INV-1');
+  assert.equal(guestInvoice({ id: 'INV-cad329b4-449a-4ecf-b0b4-52d9e0dfbc7c', code: 'IN12042601', total: 1 }, null).id, 'IN12042601');
+  assert.equal(guestInvoice({ id: 'INV-cad329b4-449a-4ecf-b0b4-52d9e0dfbc7c', total: 1 }, null).id, '');
+  assert.equal(view.items[0].desc, 'Arya Quadruple');
+  assert.equal(JSON.stringify(view).includes('50200084729104'), false);
 });
 
 test('verification codes match only the issued code', () => {

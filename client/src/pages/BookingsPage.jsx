@@ -9,7 +9,7 @@ import { ContactActions } from '../components/common/ContactActions';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
 import { api } from '../api/client';
 import { showToast } from '../components/common/Toast';
-import { assignedRoom, formatStayDate } from '../utils/bookingDocument';
+import { assignedRoom, formatStayDate, publicBookingId } from '../utils/bookingDocument';
 import { openBookingEmail, openBookingWhatsApp } from '../utils/bookingShare';
 
 export function BookingsPage({
@@ -34,8 +34,10 @@ export function BookingsPage({
     setSharingId(`${booking.id}:whatsapp`);
     try {
       const full = await api.getBooking(booking.id).catch(() => booking);
-      const file = await openBookingWhatsApp(full, full.invoice, hotelFor(full));
-      showToast.success(`WhatsApp is open. The invoice is saved as ${file}. Attach that PDF in the chat, then send.`);
+      const invoiceLink = await openBookingWhatsApp(full, full.invoice, hotelFor(full));
+      showToast.success(invoiceLink
+        ? 'WhatsApp is open. The message includes a link the guest can use to download the invoice.'
+        : 'WhatsApp is open. The invoice link is added after the stay is paid.');
     } catch (error) {
       showToast.error(error.message || 'Could not prepare the WhatsApp confirmation.');
     } finally {
@@ -199,7 +201,7 @@ export function BookingsPage({
                   onClick={() => onSelectBooking && onSelectBooking(b)}
                 >
                   <td className="py-3.5 px-4 font-bold text-slate-900 group-hover:text-lime-700 whitespace-nowrap">
-                    {b.code || b.id}
+                    {publicBookingId(b)}
                   </td>
                   <td className="py-3.5 px-4 whitespace-nowrap">
                     <div className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -249,7 +251,7 @@ export function BookingsPage({
                         hotelName={b.hotelName}
                         checkIn={b.checkIn}
                         checkOut={b.checkOut}
-                        bookingId={b.id}
+                        bookingId={publicBookingId(b)}
                         roomType={b.roomType}
                         size="xs"
                         actions={['whatsapp', 'email']}
