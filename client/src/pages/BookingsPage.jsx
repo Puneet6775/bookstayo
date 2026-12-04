@@ -7,6 +7,10 @@ import { Select } from '../components/common/Select';
 import { Search, Plus, Eye, Trash2 } from 'lucide-react';
 import { ContactActions } from '../components/common/ContactActions';
 import { ConfirmationModal } from '../components/common/ConfirmationModal';
+import { api } from '../api/client';
+import { showToast } from '../components/common/Toast';
+import { assignedRoom, formatStayDate } from '../utils/bookingDocument';
+import { shareBookingOnWhatsApp } from '../utils/bookingShare';
 
 export function BookingsPage({
   bookings = [],
@@ -22,6 +26,35 @@ export function BookingsPage({
   const [paymentFilter, setPaymentFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [bookingToDelete, setBookingToDelete] = useState(null);
+  const [sharingId, setSharingId] = useState('');
+
+  const hotelFor = (booking) => hotels.find((hotel) => String(hotel.hotelId) === String(booking.hotelId) || hotel.name === booking.hotelName);
+
+  async function sendWhatsApp(booking) {
+    setSharingId(`${booking.id}:whatsapp`);
+    try {
+      const full = await api.getBooking(booking.id).catch(() => booking);
+      const result = await shareBookingOnWhatsApp(full, full.invoice, hotelFor(full));
+      if (result === 'downloaded') showToast.success('WhatsApp is open and the invoice PDF has been downloaded. Attach that PDF in the chat.');
+      if (result === 'shared') showToast.success('The confirmation and invoice are ready to send.');
+    } catch (error) {
+      showToast.error(error.message || 'Could not prepare the WhatsApp confirmation.');
+    } finally {
+      setSharingId('');
+    }
+  }
+
+  async function sendEmail(booking) {
+    setSharingId(`${booking.id}:email`);
+    try {
+      const result = await api.sendBookingEmail(booking.id, booking.email);
+      showToast.success(result.message || 'Confirmation emailed.');
+    } catch (error) {
+      showToast.error(error.message || 'The confirmation email could not be sent.');
+    } finally {
+      setSharingId('');
+    }
+  }
 
   const hotelNames = hotels.length
     ? hotels.map(h => h.name).filter(Boolean)
@@ -87,7 +120,7 @@ export function BookingsPage({
             {/* Source dropdown */}
             <Select
               size="sm"
-              className="w-36"
+              className="!w-36 shrink-0"
               value={sourceFilter}
               onChange={val => setSourceFilter(val)}
               options={[
@@ -108,7 +141,7 @@ export function BookingsPage({
             {/* Hotel dropdown */}
             <Select
               size="sm"
-              className="w-44"
+              className="!w-44 shrink-0"
               value={hotelFilter}
               onChange={val => setHotelFilter(val)}
               options={[
@@ -121,7 +154,7 @@ export function BookingsPage({
             {/* Payment dropdown */}
             <Select
               size="sm"
-              className="w-36"
+              className="!w-36 shrink-0"
               value={paymentFilter}
               onChange={val => setPaymentFilter(val)}
               options={[
@@ -142,19 +175,14 @@ export function BookingsPage({
         }
       >
         <div className="overflow-x-auto -mx-5 -my-2 custom-scrollbar">
-          <table className="w-full text-xs text-left">
+          <table className="w-max min-w-full text-xs text-left">
             <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-100">
               <tr>
-                <th className="py-3 px-5">Booking ID</th>
-                <th className="py-3 px-4">Guest Details</th>
-                <th className="py-3 px-4">Hotel</th>
-                <th className="py-3 px-4">Room Assigned</th>
-                <th className="py-3 px-4">Stay Dates</th>
-                <th className="py-3 px-4">Channel</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Payment</th>
-                <th className="py-3 px-5 text-right">Total (₹)</th>
-                <th className="py-3 px-4 text-center">Actions</th>
+                {['Booking ID', 'Guest Details', 'Hotel', 'Room Assigned', 'Stay Dates', 'Channel', 'Status', 'Payment'].map((label) => (
+                  <th key={label} className="py-3 px-4 whitespace-nowrap">{label}</th>
+                ))}
+                <th className="py-3 px-4 whitespace-nowrap text-right">Total (₹)</th>
+                <th className="py-3 px-4 whitespace-nowrap text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
@@ -164,40 +192,32 @@ export function BookingsPage({
                   className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
                   onClick={() => onSelectBooking && onSelectBooking(b)}
                 >
-                  <td className="py-3.5 px-5 font-bold text-slate-900 group-hover:text-lime-700">
+                  <td className="py-3.5 px-4 font-bold text-slate-900 group-hover:text-lime-700 whitespace-nowrap" title={b.id}>
                     {b.id}
                   </td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-3.5 px-4 whitespace-nowrap">
                     <div className="font-bold text-slate-900 flex items-center gap-1.5">
                       <span>{b.guest}</span>
                       {b.vip && <Badge variant="VIP GUEST" size="xs">VIP</Badge>}
                     </div>
                     <div className="text-[11px] text-slate-400">{b.phone || '—'}</div>
                   </td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-3.5 px-4 whitespace-nowrap">
                     <span className="font-semibold text-slate-800">{b.hotelName || '—'}</span>
                   </td>
-                  <td className="py-3.5 px-4">
-                    <span className="font-bold text-slate-800">
-                      {b.roomNumber && b.roomNumber !== 'Unassigned' ? `Room ${b.roomNumber}` : 'Unassigned'}
-                    </span>
-                    <div className="text-[10px] text-slate-400">
-                      {b.roomType || 'Unspecified'}
-                      {Number(b.quantity) > 1 ? ` · ${b.quantity} rooms` : ''}
-                      {b.otaRef ? ` · ${b.otaRef}` : ''}
-                    </div>
+                  <td className="py-3.5 px-4 whitespace-nowrap">
+                    <span className="font-bold text-slate-800">{assignedRoom(b)}</span>
+                    {(Number(b.quantity) > 1 || b.otaRef) && (
+                      <div className="text-[10px] text-slate-400">
+                        {Number(b.quantity) > 1 ? `${b.quantity} rooms` : ''}
+                        {b.otaRef ? `${Number(b.quantity) > 1 ? ' · ' : ''}${b.otaRef}` : ''}
+                      </div>
+                    )}
                   </td>
-                  <td className="py-3.5 px-4 text-slate-600">
-                    <div className="font-semibold text-slate-800">{b.checkIn} → {b.checkOut}</div>
-                    <div className="text-[10px] text-slate-500 font-medium">
-                      <span>{b.nights}N</span>
-                      <span className="text-slate-400"> • </span>
-                      <span className="font-semibold text-slate-700">{b.checkInTime || '14:00'}</span>
-                      <span className="text-slate-400"> - </span>
-                      <span className="font-semibold text-slate-700">{b.checkOutTime || '11:00'}</span>
-                    </div>
+                  <td className="py-3.5 px-4 whitespace-nowrap font-semibold text-slate-800">
+                    {formatStayDate(b.checkIn)} {b.checkInTime || '14:00'} → {formatStayDate(b.checkOut)} {b.checkOutTime || '11:00'} · {b.nights}N
                   </td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-3.5 px-4 whitespace-nowrap">
                     <div className="font-medium text-slate-700">{b.source}</div>
                     {b.assignedStaff && (
                       <div className="text-[10px] text-lime-800 font-bold truncate max-w-[120px]" title={`Sales: ${b.assignedStaff}`}>
@@ -205,16 +225,16 @@ export function BookingsPage({
                       </div>
                     )}
                   </td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-3.5 px-4 whitespace-nowrap">
                     <Badge variant={b.status}>{b.status}</Badge>
                   </td>
-                  <td className="py-3.5 px-4">
+                  <td className="py-3.5 px-4 whitespace-nowrap">
                     <Badge variant={b.paymentStatus}>{b.paymentStatus}</Badge>
                   </td>
-                  <td className="py-3.5 px-5 text-right font-extrabold text-slate-900">
+                  <td className="py-3.5 px-4 text-right font-extrabold text-slate-900 whitespace-nowrap">
                     ₹{Number(b.amount || 0).toLocaleString('en-IN')}
                   </td>
-                  <td className="py-3.5 px-4 text-center" onClick={e => e.stopPropagation()}>
+                  <td className="py-3.5 px-4 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
                     <div className="flex items-center justify-center gap-1">
                       <ContactActions
                         name={b.guest}
@@ -228,6 +248,8 @@ export function BookingsPage({
                         size="xs"
                         actions={['whatsapp', 'email']}
                         stopPropagation
+                        onWhatsApp={() => sendWhatsApp(b)}
+                        onEmail={() => sendEmail(b)}
                       />
                       <button
                         onClick={() => onSelectBooking && onSelectBooking(b)}

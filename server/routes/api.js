@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import {
   Hotel,
+  WebsiteSettings,
   Room,
   Booking,
   Guest,
@@ -41,6 +42,8 @@ import {
   sendGenericEmail
 } from '../services/emailService.js';
 import { canTextCancellation, textGuest } from '../services/msg91.js';
+import { applyStayRecord } from '../services/stayLog.js';
+import { defaultWebsite } from '../../shared/websiteDefaults.mjs';
 import {
   publicAdmin,
   requireAuth,
@@ -74,6 +77,12 @@ import {
   saveRoomControl
 } from '../services/roomControls.js';
 import { summarizeRoomInventory, todayISO } from '../services/bookstayoMappers.js';
+
+function reachablePhone(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (!digits || digits === '919876543210' || digits === '9876543210') return '';
+  return String(value).trim();
+}
 
 const router = express.Router();
 
@@ -468,9 +477,64 @@ router.get('/bookings/:id', requireAuth, requirePermission('bookings.view'), asy
       }
     }
 
-    res.json(booking);
+    const invoice = await Invoice.findOne({ bookingId: booking.id }).lean();
+    res.json({ ...booking, invoice: invoice || null });
   } catch (err) {
     sendLiveError(res, err);
+  }
+});
+
+router.post('/bookings/:id/send-email', requireAuth, requirePermission('bookings.view'), async (req, res) => {
+  try {
+    const isSuper = isSuperadminRole(req.admin.role);
+    const booking = await Booking.findOne({ id: req.params.id });
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+    if (!isSuper) {
+      const myHotelId = Number(req.admin.hotelId);
+      const myTenantId = req.admin.tenantId || `HTL-${String(myHotelId).padStart(3, '0')}`;
+      const match = (booking.hotelId != null && Number(booking.hotelId) === myHotelId) ||
+                    (booking.tenantId && booking.tenantId === myTenantId);
+      if (!match) return res.status(403).json({ error: 'Access denied: Booking belongs to a different hotel property' });
+    }
+    const recipient = String(req.body.email || booking.email || '').trim();
+    if (!recipient.includes('@')) return res.status(400).json({ error: 'This reservation has no guest email.' });
+    const stored = await Invoice.findOne({ bookingId: booking.id }).lean();
+    const invoice = stored || {
+      id: `INV-${booking.id}`,
+      guestName: booking.guest,
+      guestEmail: recipient,
+      guestPhone: booking.phone,
+      roomNumber: booking.roomNumber,
+      roomType: booking.roomType,
+      checkIn: booking.checkIn,
+      checkOut: booking.checkOut,
+      subtotal: booking.amount,
+      tax: 0,
+      total: booking.amount,
+      paidAmount: booking.paidAmount,
+      balance: booking.balance,
+      status: booking.paymentStatus === 'PAID' ? 'Paid' : 'Unpaid',
+      paymentMethod: booking.paymentStatus === 'PAID' ? 'Razorpay' : 'Pending',
+      date: booking.createdDate
+    };
+    const hotel = booking.hotelId != null ? await Hotel.findOne({ hotelId: Number(booking.hotelId) }).lean() : null;
+    const settings = await WebsiteSettings.findOne({ key: 'main' }).select('published.phone published.email').lean();
+    const hotelPhone = reachablePhone(hotel?.phone) || settings?.published?.phone || defaultWebsite.phone;
+    const hotelEmail = hotel?.email || settings?.published?.email || defaultWebsite.email;
+    const result = await sendBookingConfirmationEmail({
+      booking: { ...booking.toObject(), hotelPhone, hotelEmail },
+      invoice,
+      customEmail: recipient,
+      customConfig: hotel?.smtp?.user ? hotel.smtp : null
+    });
+    if (!result.success) return res.status(400).json({ error: result.error || 'The confirmation email could not be sent.' });
+    booking.emailSent = true;
+    booking.emailSentAt = new Date();
+    await booking.save();
+    await logAudit(req.admin.name, 'BOOKING EMAIL SENT', `${booking.id} to ${result.to}`, booking.hotelId, booking.hotelName);
+    res.json({ success: true, message: `Confirmation and invoice emailed to ${result.to}.` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -704,6 +768,21 @@ router.put('/bookings/:id', requireAuth, requirePermission('bookings.edit'), asy
     }
 
     if(req.body.hotelId!=null && Number(req.body.hotelId)!==Number(booking.hotelId))return res.status(400).json({error:'A reservation cannot be moved to another hotel. Create a new reservation instead.'});
+    const previousStatus=booking.status;
+    let statusChange=req.body.status;
+    if (req.body.recordStay) {
+      try {
+        applyStayRecord(booking, req.body.recordStay, req.admin.name);
+      } catch (error) {
+        return res.status(error.statusCode || 400).json({ error: error.message });
+      }
+      statusChange = booking.status;
+      delete req.body.recordStay;
+      delete req.body.stayLog;
+      delete req.body.status;
+      delete req.body.checkInTime;
+      delete req.body.checkOutTime;
+    }
     if(['checkIn','checkOut','roomNumber','roomType','quantity'].some(key=>req.body[key]!=null&&String(req.body[key])!==String(booking[key]))) {
       const start=req.body.checkIn||booking.checkIn,end=req.body.checkOut||booking.checkOut;
       const list=await getMappedRooms({checkin:start,checkout:end});
@@ -713,17 +792,17 @@ router.put('/bookings/:id', requireAuth, requirePermission('bookings.edit'), asy
       if(!chosen||!Number.isInteger(wanted)||wanted<1||chosen.soldOutManual||chosen.available+(chosen.type===booking.roomType?ownOverlap:0)<wanted)return res.status(409).json({error:'Insufficient inventory for that reservation change.'});
       req.body.roomType=chosen.type;req.body.optionValueId=chosen.optionValueId;
     }
-    const previousStatus=booking.status;
     const { id:ignoredId, _id:ignoredMongo, websiteRequestKey:ignoredKey, ...bookingPatch }=req.body;
     Object.assign(booking, bookingPatch);
+    if (statusChange) booking.status = statusChange;
     await booking.save();
 
     // Room-type bookings can reference a virtual inventory card rather than a physical room number.
-    if(req.body.status==='CHECKED IN') {
+    if(statusChange==='CHECKED IN') {
       const specific=await Room.exists({hotelId:booking.hotelId,number:booking.roomNumber,retired:{$ne:true}});
       await Room.findOneAndUpdate({hotelId:booking.hotelId,...(specific?{number:booking.roomNumber}:{type:booking.roomType,retired:{$ne:true}})},{$set:{status:'Occupied',currentOccupant:{guestId:booking.guestId,name:booking.guest,resId:booking.id,checkIn:booking.checkIn,checkOut:booking.checkOut}}});
     }
-    if(req.body.status==='CHECKED OUT'&&previousStatus!=='CHECKED OUT') {
+    if(statusChange==='CHECKED OUT'&&previousStatus!=='CHECKED OUT') {
       let remaining=Math.max(1,Number(booking.quantity)||1);
       const units=await Room.find({hotelId:booking.hotelId,type:booking.roomType,retired:{$ne:true}}).sort({number:1});
       for(const unit of units) {
@@ -734,7 +813,7 @@ router.put('/bookings/:id', requireAuth, requirePermission('bookings.edit'), asy
       }
     }
 
-    await logAudit(req.admin.name, req.body.status || 'BOOKING UPDATED', `${booking.id} (${booking.guest})`, booking.hotelId, booking.hotelName);
+    await logAudit(req.admin.name, statusChange || 'BOOKING UPDATED', `${booking.id} (${booking.guest})`, booking.hotelId, booking.hotelName);
     if (previousStatus !== 'CANCELLED' && booking.status === 'CANCELLED' && canTextCancellation(booking)) {
       textGuest({
         kind: 'cancellation',

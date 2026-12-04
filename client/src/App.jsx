@@ -38,6 +38,7 @@ import { RoomDrawer } from './components/overlays/RoomDrawer';
 import { NewBookingModal } from './components/overlays/NewBookingModal';
 import { OtaBookingModal } from './components/overlays/OtaBookingModal';
 import { CheckInOutModal } from './components/overlays/CheckInOutModal';
+import { ReservationDetailModal } from './components/overlays/ReservationDetailModal';
 import { QuickFolioModal } from './components/overlays/QuickFolioModal';
 import { NewLeadModal } from './components/overlays/NewLeadModal';
 import { NewTicketModal } from './components/overlays/NewTicketModal';
@@ -276,6 +277,8 @@ export default function App() {
   const [preselectedHotelForBooking, setPreselectedHotelForBooking] = useState(null);
   const [checkInOutModalOpen, setCheckInOutModalOpen] = useState(false);
   const [selectedBookingForCheckInOut, setSelectedBookingForCheckInOut] = useState(null);
+  const [reservationOpen, setReservationOpen] = useState(false);
+  const [selectedReservation, setSelectedReservation] = useState(null);
   const [folioModalOpen, setFolioModalOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [invoiceEditorOpen, setInvoiceEditorOpen] = useState(false);
@@ -799,6 +802,11 @@ export default function App() {
   const handleOpenRoomDrawer = (room) => {
     setSelectedRoom(room);
     setRoomDrawerOpen(true);
+  };
+
+  const openReservation = (booking) => {
+    setSelectedReservation(booking);
+    setReservationOpen(true);
   };
 
   const handleOpenBookingDetails = async (booking) => {
@@ -1346,7 +1354,7 @@ export default function App() {
                 hotels={currentHotels}
                 onOpenNewBooking={() => { setPreselectedRoomForBooking(null); setNewBookingOpen(true); }}
                 onOpenOtaBooking={hasPermission(adminUser, 'bookings.create') ? () => setOtaBookingOpen(true) : null}
-                onSelectBooking={handleOpenBookingDetails}
+                onSelectBooking={openReservation}
                 onCancelBooking={(id) => cancelBookingMutation.mutate(id)}
               />
             )
@@ -1807,6 +1815,14 @@ export default function App() {
       />
 
       {/* 7. Check-in & Check-out Desk Modal */}
+      <ReservationDetailModal
+        isOpen={reservationOpen}
+        onClose={() => setReservationOpen(false)}
+        booking={selectedReservation}
+        hotels={currentHotels}
+        onRecordStay={(id, recordStay) => updateBookingMutation.mutateAsync({ id, data: { recordStay } })}
+      />
+
       <CheckInOutModal
         isOpen={checkInOutModalOpen}
         onClose={() => setCheckInOutModalOpen(false)}

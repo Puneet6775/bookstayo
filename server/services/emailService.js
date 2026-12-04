@@ -329,6 +329,10 @@ export function buildBookingEmailHtml({ booking, invoice }) {
             <td class="details-label">Property:</td>
             <td class="details-value">${hotelName}</td>
           </tr>
+          ${booking.hotelPhone ? `<tr>
+            <td class="details-label">Hotel phone:</td>
+            <td class="details-value">${booking.hotelPhone}</td>
+          </tr>` : ''}
           <tr>
             <td class="details-label">Assigned Room:</td>
             <td class="details-value">Room ${roomNumber} (${roomType})</td>
@@ -440,7 +444,7 @@ export function buildBookingEmailHtml({ booking, invoice }) {
       <div style="text-align: center; margin-top: 24px;">
         <p style="font-size: 13px; color: #64748b; margin-bottom: 8px;">Need to modify your reservation or talk to our front desk?</p>
         <p style="font-size: 14px; font-weight: 700; color: #0f172a; margin: 0;">
-          📞 24/7 Front Desk: +91 98765 43210 &bull; ✉️ reservations@bookstayo.com
+          📞 24/7 Front Desk: ${booking.hotelPhone || 'the hotel front desk'} &bull; ✉️ ${booking.hotelEmail || 'info@bookstayo.com'}
         </p>
       </div>
     </div>
@@ -490,8 +494,8 @@ Thank you for choosing ${hotelName}. Your reservation is confirmed!
 STAY DETAILS:
 - Booking Reference: #${bookingId}
 - Assigned Room: Room ${roomNumber} (${roomType})
-- Check-in: ${checkIn} (from 14:00)
-- Check-out: ${checkOut} (until 11:00)
+- Check-in: ${checkIn} (from ${booking.checkInTime || '14:00'})
+- Check-out: ${checkOut} (until ${booking.checkOutTime || '11:00'})
 - Stay Duration: ${nights} Night(s)
 
 INVOICE SUMMARY (#${invoiceId}):
@@ -502,7 +506,7 @@ INVOICE SUMMARY (#${invoiceId}):
 
 Check-in Instructions:
 Please carry a valid Govt. Photo ID proof at the time of check-in.
-For any queries or airport transfers, contact us at +91 98765 43210 or reservations@bookstayo.com.
+For any queries or airport transfers, contact us at ${booking.hotelPhone || 'the hotel front desk'} or ${booking.hotelEmail || 'info@bookstayo.com'}.
 
 Warm regards,
 Front Desk & Reservations Team

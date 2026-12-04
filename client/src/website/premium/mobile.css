@@ -55,11 +55,30 @@ body.premium-mode .mobile-app-navigation,body.premium-mode .mobile-booking-short
 }
 @media(hover:none){body.premium-mode .destination-card:hover img,body.premium-mode .hotel-result-photos>a:hover>img{transform:none}}
 body.premium-mode .booking-panel-anchor{min-width:0;scroll-margin-top:100px}
-@media(min-width:1001px){body.premium-mode .hotel-detail-page .booking-panel-anchor{align-self:stretch}body.premium-mode .booking-panel-anchor .booking-panel{position:sticky;top:145px;z-index:2;max-height:calc(100dvh - 165px);overflow:auto}}
+@media(min-width:1001px){
+ body.premium-mode .hotel-detail-page .booking-panel-anchor{align-self:stretch}
+ body.premium-mode .booking-panel-anchor .booking-panel{position:sticky;top:145px;z-index:2;max-height:none;overflow:visible}
+ body.premium-mode .hotel-detail-page .booking-panel{display:flex;flex-direction:column;gap:8px;padding:16px 18px 14px}
+ body.premium-mode .hotel-detail-page .booking-panel>*{margin:0}
+ body.premium-mode .hotel-detail-page .booking-panel .eyebrow{margin:0}
+ body.premium-mode .hotel-detail-page .booking-panel h2{font-size:1.85rem;line-height:1.05;margin:0}
+ body.premium-mode .hotel-detail-page .booking-panel form{display:flex;flex-direction:column;gap:8px}
+ body.premium-mode .hotel-detail-page .booking-panel form>*{margin:0}
+ body.premium-mode .hotel-detail-page .booking-panel .panel-fields{gap:8px 10px;margin:0}
+ body.premium-mode .hotel-detail-page .booking-panel .panel-fields label{font-size:.8rem}
+ body.premium-mode .hotel-detail-page .booking-panel .panel-fields input{padding:7px 8px;margin-top:3px}
+ body.premium-mode .hotel-detail-page .booking-panel .selected-room{margin:0}
+ body.premium-mode .hotel-detail-page .booking-panel .panel-total{margin:0;padding:10px 12px}
+ body.premium-mode .hotel-detail-page .booking-panel .panel-total p{line-height:1.35}
+ body.premium-mode .hotel-detail-page .booking-panel .panel-total p:last-child{padding-top:8px}
+ body.premium-mode .hotel-detail-page .booking-panel .premium-stock{margin:0}
+ body.premium-mode .hotel-detail-page .booking-panel .button{padding:12px 16px;min-height:44px}
+ body.premium-mode .hotel-detail-page .booking-panel>small{margin:0;line-height:1.4}
+}
 @media(max-width:700px){
  body.premium-mode .koa-greet,body.premium-mode .contact-float:has(.koa-slot)>a{display:none}
  body.premium-mode .koa-slot{width:64px;height:64px}
- body.premium-mode .koa-launcher{width:64px;height:64px}
+ body.premium-mode .koa-launcher-wrap{width:64px;height:64px;animation:none}
  body.premium-mode .koa-panel{max-height:calc(100dvh - 210px)}
 }
 html.lenis body.premium-mode .booking-panel-anchor{scroll-margin-top:0}

@@ -75,7 +75,9 @@ export function ContactActions({
   showLabels = false,
   actions = ['whatsapp', 'email', 'call'],
   className = '',
-  stopPropagation = false
+  stopPropagation = false,
+  onWhatsApp,
+  onEmail
 }) {
   const contact = { name, phone, email, hotelName, checkIn, checkOut, bookingId, roomType };
   const text = message || stayMessage(contact);
@@ -96,6 +98,8 @@ export function ContactActions({
             onClick={(event) => {
               if (stopPropagation) event.stopPropagation();
               if (!enabled) return;
+              if (action.id === 'whatsapp' && onWhatsApp) { onWhatsApp(contact); return; }
+              if (action.id === 'email' && onEmail) { onEmail(contact); return; }
               action.run(contact, text, emailSubject);
             }}
             className={`inline-flex items-center justify-center gap-1 rounded-xl ${padding} text-[11px] font-bold transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${action.className}`}

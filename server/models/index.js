@@ -136,7 +136,13 @@ const BookingSchema = new mongoose.Schema({
   specialRequests: { type: String, default: "" },
   assignedStaff: { type: String, default: "Front Desk Staff" },
   emailSent: { type: Boolean, default: false },
-  emailSentAt: { type: Date }
+  emailSentAt: { type: Date },
+  stayLog: [{
+    action: String,
+    time: String,
+    at: String,
+    by: String
+  }]
 }, { timestamps: true });
 
 // 4. Guest Model
