@@ -114,7 +114,17 @@ test('one database: CMS, private settings, website checkout, CRM stock and simul
   assert.equal((await call('/website-admin/hotels/2/room-types/200',{method:'PUT',body:{name:'Forest room',price:7200,weekendRate:8200,quantity:4,maxOcc:3,images:[]},auth:token})).status,200);
   const reviewed=(await call('/website/hotels?destination=mussoorie&checkin=2099-01-01&checkout=2099-01-03')).data[0];
   assert.equal(reviewed.roomTypes[0].nightly,7700,'The selected two-night stay averages weekday and weekend rates');assert.equal(reviewed.roomTypes[0].bookingEnabled,true);assert.equal(reviewed.roomTypes[0].available,4,'Saving reviewed CRM inventory enables availability');
-  await models.Hotel.updateOne({hotelId:2},{$set:{'site.published':false}});
-  assert.equal((await call('/website/hotels?destination=mussoorie')).data.length,0,'Unpublishing still removes the property');
+  const hidden=await call('/website-admin/hotels/2/visibility',{method:'PATCH',body:{published:false},auth:token});
+  assert.equal(hidden.status,200);assert.equal(hidden.data.published,false);
+  assert.equal((await call('/website/hotels?destination=mussoorie')).data.length,0,'Inactive hotels stay off the website');
+  const still=await models.Hotel.findOne({hotelId:2}).lean();
+  assert.equal(still.site.cover,'/photo.jpg');assert.equal(still.site.allowPayAtProperty,false);assert.equal(still.sourceData.galleryCategories[0].name,'Exterior');
+  assert.equal((await call('/website-admin/hotels/2/visibility',{method:'PATCH',body:{published:'yes'},auth:token})).status,400);
+  assert.equal((await call('/website-admin/hotels/2/visibility',{method:'PATCH',body:{published:true},auth:otherToken})).status,403);
+  assert.equal((await call('/website-admin/hotels/2/visibility',{method:'PATCH',body:{published:true},auth:token})).data.published,true);
+  assert.equal((await call('/website/hotels?destination=mussoorie')).data.length,1,'Active hotels return to the website');
+  await models.Hotel.create({hotelId:4,name:'Coverless Lodge',site:{slug:'coverless-lodge',published:false,destination:'Goa'}});
+  const shown=await call('/website-admin/hotels/4/visibility',{method:'PATCH',body:{published:true},auth:token});
+  assert.equal(shown.status,200);assert.match(shown.data.cover,/^\//);assert.equal((await models.Hotel.findOne({hotelId:4}).lean()).site.published,true);
 
 });

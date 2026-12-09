@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, BedDouble, Image as ImageIcon, Plus, Save, Trash2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { ActivePill } from '../components/common/ActivePill';
 import { Button } from '../components/common/Button';
 import { showToast } from '../components/common/Toast';
 import { AMENITY_OPTIONS, normalizeAmenity, normalizePlace } from '../../../shared/catalogue.mjs';
@@ -402,8 +403,11 @@ export function HotelWorkspace({ hotels, hotel, creating, onBack }) {
             })}
           </div>
         </fieldset>
-        <div className="flex flex-wrap gap-5 text-sm text-slate-700">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={form.published} onChange={(e) => set('published', e.target.checked)} /> Show on the website</label>
+        <div className="flex flex-wrap items-center gap-5 text-sm text-slate-700">
+          <div className="space-y-1">
+            <ActivePill active={form.published} disabled={busy} onChange={(next) => set('published', next)} />
+            <p className="text-[11px] text-slate-400">Inactive hotels stay in the CRM and come off the website. Save the hotel to keep this.</p>
+          </div>
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.allowPayAtProperty} onChange={(e) => set('allowPayAtProperty', e.target.checked)} /> Guests can book online</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => set('featured', e.target.checked)} /> Featured</label>
         </div>

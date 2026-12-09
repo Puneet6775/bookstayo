@@ -85,6 +85,7 @@ export const api = {
   saveDestination:(name)=>fetchJson('/website-admin/destinations',{method:'POST',body:JSON.stringify({name})}),
   saveWebsiteContent:(content,publish)=>fetchJson('/website-admin/content',{method:'PUT',body:JSON.stringify({content,publish})}),
   saveWebsiteHotel:(id,data)=>fetchJson(`/website-admin/hotels/${id}`,{method:'PUT',body:JSON.stringify(data)}),
+  setHotelVisibility:(id,published)=>fetchJson(`/website-admin/hotels/${id}/visibility`,{method:'PATCH',body:JSON.stringify({published})}),
   deleteWebsiteHotel:(id)=>fetchJson(`/website-admin/hotels/${id}`,{method:'DELETE'}),
   saveWebsiteRoom:(id,typeId,data)=>fetchJson(`/website-admin/hotels/${id}/room-types/${typeId}`,{method:'PUT',body:JSON.stringify(data)}),
   deleteWebsiteRoom:(id,typeId)=>fetchJson(`/website-admin/hotels/${id}/room-types/${typeId}`,{method:'DELETE'}),

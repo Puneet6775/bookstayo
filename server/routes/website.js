@@ -9,6 +9,7 @@ import { composeConcierge } from '../services/concierge.js';
 import guestAccountRouter from './guestAccount.js';
 import { partnerRegistration, partnerLeadFields } from '../services/websiteContact.js';
 import { matchesPlace, normalizeAmenity, normalizePlace } from '../../shared/catalogue.mjs';
+import { destinationImage } from '../../shared/destinationImages.mjs';
 import { textGuest } from '../services/msg91.js';
 import { findBookingByReference, isBookingReference, publicBookingId } from '../services/bookingCode.js';
 const router=Router();
@@ -170,6 +171,21 @@ router.put('/website-admin/hotels/:id',requirePermission('hotel_settings.edit'),
     return Hotel.findOneAndUpdate({hotelId},{$set:fields,$setOnInsert:{hotelId,tenantId:`HTL-${String(hotelId).padStart(3,'0')}`}},{upsert:true,returnDocument:'after'}).lean();
   });
   await audit(req,'WEBSITE PROPERTY UPDATED',fields.name,hotelId);res.json({hotelId:saved.hotelId,site:saved.site});
+}));
+router.patch('/website-admin/hotels/:id/visibility',requirePermission('hotel_settings.edit'),run(async(req,res)=>{
+  const hotelId=Number(req.params.id);scoped(req,hotelId);
+  if(!Number.isSafeInteger(hotelId)||hotelId<=0)throw fail('Choose a valid hotel.');
+  if(typeof req.body.published!=='boolean')throw fail('Choose active or inactive.');
+  const saved=await withInventoryLock(hotelId,async()=>{
+    const hotel=await Hotel.findOne({hotelId}).lean();
+    if(!hotel)throw fail('This hotel was not found.',404);
+    const published=req.body.published===true;
+    const set={'site.published':published};
+    if(published&&!String(hotel.site?.cover||'').trim())set['site.cover']=destinationImage(hotel.site?.destination||'');
+    return Hotel.findOneAndUpdate({hotelId},{$set:set},{returnDocument:'after'}).lean();
+  });
+  await audit(req,saved.site?.published?'HOTEL SHOWN ON WEBSITE':'HOTEL HIDDEN FROM WEBSITE',saved.name,hotelId);
+  res.json({hotelId:saved.hotelId,published:saved.site?.published===true,cover:saved.site?.cover||''});
 }));
 router.put('/website-admin/hotels/:id/room-types/:typeId',requirePermission('rooms.edit'),run(async(req,res)=>{
   const hotelId=Number(req.params.id);scoped(req,hotelId);

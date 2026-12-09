@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { Search, MapPin, BedDouble, IndianRupee, ChevronLeft, ChevronRight, Image as ImageIcon, CalendarPlus, Plus, Layers } from 'lucide-react';
-import { Badge } from '../components/common/Badge';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '../api/client';
+import { ActivePill } from '../components/common/ActivePill';
 import { Button } from '../components/common/Button';
+import { showToast } from '../components/common/Toast';
+import { hotelIsActive, visibilityPayload } from '../utils/hotelVisibility';
 import { HotelWorkspace } from './HotelWorkspace';
 
-function HotelCard({ hotel, onOpenHotel, onOpenInventory, onBookHotel }) {
+function HotelCard({ hotel, busy, onToggleActive, onOpenHotel, onOpenInventory, onBookHotel }) {
   const gallery = Array.isArray(hotel.gallery) && hotel.gallery.length > 0
     ? hotel.gallery
     : (hotel.image ? [hotel.image] : []);
@@ -52,11 +56,12 @@ function HotelCard({ hotel, onOpenHotel, onOpenInventory, onBookHotel }) {
           </div>
         )}
 
-        {/* Status Badge */}
         <div className="absolute top-3 right-3 z-10">
-          <Badge variant={hotel.active ? 'AVAILABLE' : 'CANCELLED'} size="xs">
-            {hotel.active ? 'Active' : 'Inactive'}
-          </Badge>
+          <ActivePill
+            active={hotelIsActive(hotel)}
+            disabled={busy}
+            onChange={(next) => onToggleActive(hotel, next)}
+          />
         </div>
 
         {/* Photo Counter */}
@@ -233,9 +238,52 @@ function HotelCard({ hotel, onOpenHotel, onOpenInventory, onBookHotel }) {
   );
 }
 
+function withVisibility(hotels, hotelId, published, extra = {}) {
+  if (!Array.isArray(hotels)) return hotels;
+  return hotels.map((item) => {
+    if (Number(item.hotelId) !== Number(hotelId)) return item;
+    const site = { ...item.site, published, ...extra };
+    return { ...item, active: site.published === true, site };
+  });
+}
+
 export function HotelsPage({ hotels = [], onBookHotel, onOpenInventory }) {
+  const cache = useQueryClient();
   const [search, setSearch] = useState('');
   const [workspace, setWorkspace] = useState(null);
+  const [pendingId, setPendingId] = useState(null);
+
+  const setHotelActive = async (hotel, active) => {
+    const hotelId = hotel.hotelId;
+    setPendingId(hotelId);
+    await cache.cancelQueries({ queryKey: ['hotels'] });
+    const previous = cache.getQueriesData({ queryKey: ['hotels'] });
+    cache.setQueriesData({ queryKey: ['hotels'] }, (current) => withVisibility(current, hotelId, active));
+    try {
+      let saved;
+      try {
+        saved = await api.setHotelVisibility(hotelId, active);
+      } catch (error) {
+        // The current live API answers the full property save until the visibility route is deployed.
+        if (error.status !== 404) throw error;
+        const payload = visibilityPayload(hotel, active);
+        try {
+          saved = await api.saveWebsiteHotel(hotelId, payload);
+        } catch (saveError) {
+          if (!(payload.allowPayAtProperty && /online reservations|book online/i.test(saveError.message || ''))) throw saveError;
+          saved = await api.saveWebsiteHotel(hotelId, { ...payload, allowPayAtProperty: false });
+        }
+      }
+      const published = saved?.published ?? saved?.site?.published ?? active;
+      cache.setQueriesData({ queryKey: ['hotels'] }, (current) => withVisibility(current, hotelId, published === true, saved?.cover ? { cover: saved.cover } : (saved?.site || {})));
+      showToast.success(published ? `${hotel.name} is active on the website.` : `${hotel.name} is inactive and hidden from the website.`);
+    } catch (error) {
+      previous.forEach(([key, value]) => cache.setQueryData(key, value));
+      showToast.error(error.message || 'The hotel could not be updated.');
+    } finally {
+      setPendingId(null);
+    }
+  };
 
   const filtered = hotels.filter((hotel) => {
     if (!search) return true;
@@ -298,6 +346,8 @@ export function HotelsPage({ hotels = [], onBookHotel, onOpenInventory }) {
             <HotelCard
               key={hotel.hotelId || hotel.id}
               hotel={hotel}
+              busy={Number(pendingId) === Number(hotel.hotelId)}
+              onToggleActive={setHotelActive}
               onOpenHotel={(hotel) => setWorkspace(hotel.hotelId)}
               onOpenInventory={onOpenInventory}
               onBookHotel={onBookHotel}
