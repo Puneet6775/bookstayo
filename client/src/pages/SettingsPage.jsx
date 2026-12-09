@@ -1,60 +1,152 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '../components/common/Card';
 import { Button } from '../components/common/Button';
-import { Building2, Save, Check, Mail, Key, Server, Send, AlertCircle, CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react';
+import { Search, Building2, Save, Check, Mail, Key, Server, Send, AlertCircle, CheckCircle2, ExternalLink, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
 
-export function SettingsPage({ hotel = {}, onSaveSettings }) {
-  const [formData, setFormData] = useState({
-    name: hotel.name || "Grand Horizon Hotel & Suites",
-    address: hotel.address || "42 Marina Boulevard, Goa / Mumbai, India",
-    phone: hotel.phone || "+91 98765 43210",
-    email: hotel.email || "reservations@grandhorizon.com",
-    taxRate: hotel.taxRate || 12,
-    currency: hotel.currency || "₹",
-    totalRooms: hotel.totalRooms || 120,
-    checkInTime: hotel.checkInTime || "14:00",
-    checkOutTime: hotel.checkOutTime || "11:00",
-    smtp: {
-      service: hotel.smtp?.service || "gmail",
-      host: hotel.smtp?.host || "smtp.gmail.com",
-      port: hotel.smtp?.port || 465,
-      secure: hotel.smtp?.secure ?? true,
-      user: hotel.smtp?.user || "",
-      pass: hotel.smtp?.pass || "",
-      from: hotel.smtp?.from || ""
-    }
-  });
+const EMPTY_FORM = {
+  name: '',
+  address: '',
+  phone: '',
+  email: '',
+  taxRate: 12,
+  currency: '₹',
+  totalRooms: 0,
+  checkInTime: '14:00',
+  checkOutTime: '11:00',
+  smtp: {
+    service: 'gmail',
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    user: '',
+    pass: '',
+    from: '',
+    hasPassword: false
+  }
+};
 
+function propertyPlace(property) {
+  return property.city || property.site?.destination || property.address || 'Address not listed';
+}
+
+function propertyMeta(property) {
+  const rooms = Array.isArray(property.roomTypes) ? property.roomTypes.length : 0;
+  const listed = Number(property.listedTotalRooms) || 0;
+  const count = rooms || listed;
+  const roomsLabel = count ? `${count} room${count === 1 ? '' : 's'}` : 'No rooms listed';
+  return `${propertyPlace(property)} · ${roomsLabel}`;
+}
+
+function formFromSettings(settings, property) {
+  const smtp = settings.smtp || {};
+  return {
+    name: settings.name || property.name || '',
+    address: settings.address || property.address || '',
+    phone: settings.phone || property.phone || '',
+    email: settings.email || property.email || '',
+    taxRate: settings.taxRate ?? property.taxRate ?? 12,
+    currency: settings.currency || property.currency || '₹',
+    totalRooms: settings.totalRooms ?? property.listedTotalRooms ?? (Array.isArray(property.roomTypes) ? property.roomTypes.length : 0),
+    checkInTime: settings.checkInTime || property.checkInTime || '14:00',
+    checkOutTime: settings.checkOutTime || property.checkOutTime || '11:00',
+    smtp: {
+      service: smtp.service || 'gmail',
+      host: smtp.host || 'smtp.gmail.com',
+      port: smtp.port || 465,
+      secure: smtp.secure ?? true,
+      user: smtp.user || '',
+      pass: '',
+      from: smtp.from || '',
+      hasPassword: Boolean(smtp.hasPassword)
+    }
+  };
+}
+
+function settingsPayload(formData) {
+  const smtp = {
+    service: formData.smtp?.service || '',
+    host: formData.smtp?.host || '',
+    port: Number(formData.smtp?.port) || 465,
+    secure: Boolean(formData.smtp?.secure),
+    user: formData.smtp?.user || '',
+    from: formData.smtp?.from || ''
+  };
+  if (String(formData.smtp?.pass || '').trim()) smtp.pass = formData.smtp.pass;
+  return {
+    name: formData.name,
+    address: formData.address,
+    phone: formData.phone,
+    email: formData.email,
+    taxRate: Number(formData.taxRate) || 0,
+    currency: formData.currency,
+    totalRooms: Number(formData.totalRooms) || 0,
+    checkInTime: formData.checkInTime,
+    checkOutTime: formData.checkOutTime,
+    smtp
+  };
+}
+
+export function SettingsPage({ hotels = [], onSaveSettings }) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const [loadingHotel, setLoadingHotel] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [saved, setSaved] = useState(false);
   const [testEmail, setTestEmail] = useState('');
   const [isTestingSmtp, setIsTestingSmtp] = useState(false);
   const [smtpTestResult, setSmtpTestResult] = useState(null);
+  const boxRef = useRef(null);
+  const requestRef = useRef(0);
+
+  const properties = Array.isArray(hotels) ? hotels : [];
+  const trimmedQuery = query.trim().toLowerCase();
+  const matches = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return properties.filter((property) => (
+      String(property.name || '').toLowerCase().includes(trimmedQuery) ||
+      String(property.city || property.site?.destination || '').toLowerCase().includes(trimmedQuery)
+    ));
+  }, [properties, trimmedQuery]);
+  const visibleMatches = matches.slice(0, 8);
 
   useEffect(() => {
-    if (!hotel || Object.keys(hotel).length === 0) return;
-    setFormData(prev => ({
-      ...prev,
-      name: hotel.name || prev.name,
-      address: hotel.address || prev.address,
-      phone: hotel.phone || prev.phone,
-      email: hotel.email || prev.email,
-      taxRate: hotel.taxRate || prev.taxRate,
-      currency: hotel.currency || prev.currency,
-      totalRooms: hotel.totalRooms || prev.totalRooms,
-      checkInTime: hotel.checkInTime || prev.checkInTime,
-      checkOutTime: hotel.checkOutTime || prev.checkOutTime,
-      smtp: {
-        service: hotel.smtp?.service || prev.smtp?.service || "gmail",
-        host: hotel.smtp?.host || prev.smtp?.host || "smtp.gmail.com",
-        port: hotel.smtp?.port || prev.smtp?.port || 465,
-        secure: hotel.smtp?.secure ?? prev.smtp?.secure ?? true,
-        user: hotel.smtp?.user || prev.smtp?.user || "",
-        pass: hotel.smtp?.pass || prev.smtp?.pass || "",
-        from: hotel.smtp?.from || prev.smtp?.from || ""
-      }
-    }));
-  }, [hotel]);
+    const onPointer = (event) => {
+      if (!boxRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    return () => document.removeEventListener('mousedown', onPointer);
+  }, []);
+
+  useEffect(() => {
+    setHighlight(0);
+  }, [trimmedQuery]);
+
+  const chooseProperty = async (property) => {
+    const ticket = ++requestRef.current;
+    setQuery(property.name || '');
+    setOpen(false);
+    setSelected(property);
+    setSaved(false);
+    setLoadError('');
+    setSmtpTestResult(null);
+    setLoadingHotel(true);
+    try {
+      const settings = await api.getHotelSettings(property.hotelId || property.id);
+      if (ticket !== requestRef.current) return;
+      setFormData(formFromSettings(settings, property));
+    } catch (err) {
+      if (ticket !== requestRef.current) return;
+      setFormData(formFromSettings(property, property));
+      setLoadError(err.message || 'Showing the saved property details. Email settings could not be loaded.');
+    } finally {
+      if (ticket === requestRef.current) setLoadingHotel(false);
+    }
+  };
 
   const handleTestSmtp = async () => {
     setIsTestingSmtp(true);
@@ -63,6 +155,7 @@ export function SettingsPage({ hotel = {}, onSaveSettings }) {
       const recipient = (testEmail || formData.smtp?.user || formData.email || '').trim();
       const res = await api.testSmtp({
         testEmail: recipient,
+        hotelId: selected?.hotelId || selected?.id,
         smtpConfig: formData.smtp
       });
       setSmtpTestResult({
@@ -81,39 +174,140 @@ export function SettingsPage({ hotel = {}, onSaveSettings }) {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (onSaveSettings) onSaveSettings(formData);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    const hotelId = selected?.hotelId || selected?.id;
+    if (!hotelId || !onSaveSettings) return;
+    setSaving(true);
+    setLoadError('');
+    try {
+      await onSaveSettings({ hotelId, data: settingsPayload(formData) });
+      setFormData((prev) => ({
+        ...prev,
+        smtp: {
+          ...prev.smtp,
+          pass: '',
+          hasPassword: Boolean(prev.smtp?.hasPassword || String(prev.smtp?.pass || '').trim())
+        }
+      }));
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (err) {
+      setLoadError(err.message || 'Could not save these settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onSearchKeyDown = (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setOpen(true);
+      setHighlight((index) => Math.min(index + 1, Math.max(visibleMatches.length - 1, 0)));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setHighlight((index) => Math.max(index - 1, 0));
+    } else if (event.key === 'Enter' && open && visibleMatches[highlight]) {
+      event.preventDefault();
+      chooseProperty(visibleMatches[highlight]);
+    } else if (event.key === 'Escape') {
+      setOpen(false);
+    }
   };
 
   return (
     <div className="space-y-6 pb-12 max-w-4xl">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Hotel Master Settings & Preferences</h2>
-          <p className="text-xs text-slate-500">Configure property details, tax/GST rates, base currency, and front-desk policy hours</p>
-        </div>
+      <div>
+        <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Hotel Master Settings & Preferences</h2>
+        <p className="text-xs text-slate-500">Search a BookStayo property, then edit its profile, tax, currency, and email settings</p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {Array.isArray(hotel.hotels) && hotel.hotels.length > 0 && (
-          <Card title="Live BookStayo Properties">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {hotel.hotels.map((property) => (
-                <div key={property.hotelId || property.id} className="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                  <div className="text-sm font-bold text-slate-900">{property.name}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">{property.address || 'Address not listed'}</div>
-                  <div className="text-[11px] text-slate-400 mt-1">
-                    {(property.roomTypes || []).length} room types
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
+      <Card className="relative z-30" title="Live BookStayo Properties" subtitle="Search by property name, then choose the hotel you want to edit">
+        <div ref={boxRef} className="relative">
+          <label className="block text-xs font-bold text-slate-700 mb-1" htmlFor="property-settings-search">
+            Search property
+          </label>
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              id="property-settings-search"
+              type="text"
+              role="combobox"
+              aria-expanded={open}
+              aria-controls="property-settings-results"
+              aria-autocomplete="list"
+              autoComplete="off"
+              placeholder="Search a property by name"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setOpen(true);
+              }}
+              onFocus={() => setOpen(true)}
+              onKeyDown={onSearchKeyDown}
+              className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-lime-500/20 font-medium"
+            />
+          </div>
 
+          {open && (
+            <div
+              id="property-settings-results"
+              role="listbox"
+              className="absolute z-30 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+            >
+              {!trimmedQuery ? (
+                <p className="px-3 py-3 text-xs text-slate-500">Type a property name to see matches.</p>
+              ) : visibleMatches.length === 0 ? (
+                <p className="px-3 py-3 text-xs text-slate-500">No properties match “{query.trim()}”.</p>
+              ) : (
+                <ul className="max-h-72 overflow-auto py-1">
+                  {visibleMatches.map((property, index) => (
+                    <li key={property.hotelId || property.id || property.name}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selected && Number(selected.hotelId || selected.id) === Number(property.hotelId || property.id)}
+                        onMouseEnter={() => setHighlight(index)}
+                        onClick={() => chooseProperty(property)}
+                        className={`flex w-full items-start gap-2 px-3 py-2 text-left ${index === highlight ? 'bg-lime-50' : 'bg-white hover:bg-slate-50'}`}
+                      >
+                        <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-bold text-slate-900">{property.name}</span>
+                          <span className="block text-[11px] text-slate-500">{propertyMeta(property)} · ID {property.hotelId || property.id}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {matches.length > visibleMatches.length && (
+                    <li className="px-3 py-2 text-[11px] text-slate-400">
+                      Showing {visibleMatches.length} of {matches.length}. Type more of the name.
+                    </li>
+                  )}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+
+        {selected && (
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-lime-200 bg-lime-50 px-3 py-2">
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 truncate">Editing {selected.name}</div>
+              <div className="text-[11px] text-slate-500">{propertyMeta(selected)}</div>
+            </div>
+            {loadingHotel && <span className="text-[11px] font-bold text-slate-500">Loading settings…</span>}
+          </div>
+        )}
+      </Card>
+
+      {!selected && (
+        <p className="text-sm text-slate-500">Choose a property to edit its profile, contact details, currency, tax, and email settings.</p>
+      )}
+
+      {selected && (
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <fieldset disabled={loadingHotel || saving} className="space-y-6 disabled:opacity-70">
         <Card title="Hotel Profile & Contact Information">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -216,7 +410,6 @@ export function SettingsPage({ hotel = {}, onSaveSettings }) {
           </div>
         </Card>
 
-        {/* 4. SMTP / Email Dispatch Settings (Gmail & App Passwords) */}
         <Card title="Email Dispatch & SMTP Configuration (Gmail & App Password)">
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-50 border border-slate-200 rounded-xl">
@@ -299,7 +492,7 @@ export function SettingsPage({ hotel = {}, onSaveSettings }) {
                 </label>
                 <input
                   type="password"
-                  placeholder={formData.smtp?.service === 'gmail' ? 'abcd efgh ijkl mnop' : '••••••••••••'}
+                  placeholder={formData.smtp?.hasPassword ? 'Saved password stays unless you type a new one' : (formData.smtp?.service === 'gmail' ? 'abcd efgh ijkl mnop' : '••••••••••••')}
                   value={formData.smtp?.pass || ''}
                   onChange={e => setFormData(prev => ({
                     ...prev,
@@ -307,6 +500,9 @@ export function SettingsPage({ hotel = {}, onSaveSettings }) {
                   }))}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-lime-500/20 font-mono tracking-wider"
                 />
+                {formData.smtp?.hasPassword && !formData.smtp?.pass && (
+                  <p className="mt-1 text-[11px] text-slate-500">An app password is already saved for this property.</p>
+                )}
               </div>
 
               <div>
@@ -372,7 +568,6 @@ export function SettingsPage({ hotel = {}, onSaveSettings }) {
               ) : null}
             </div>
 
-            {/* Test Connection Box */}
             <div className="mt-4 pt-4 border-t border-slate-100 bg-slate-50/80 -mx-4 -mb-4 p-4 rounded-b-xl space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -428,19 +623,25 @@ export function SettingsPage({ hotel = {}, onSaveSettings }) {
             </div>
           </div>
         </Card>
+        </fieldset>
 
-        <div className="flex items-center justify-between pt-2">
+        <div className="flex items-center justify-between gap-3 pt-2">
           {saved ? (
             <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5">
-              <Check className="w-4 h-4" /> Settings updated successfully!
+              <Check className="w-4 h-4" /> Settings saved for {selected.name}
+            </span>
+          ) : loadError ? (
+            <span className="text-xs font-bold text-rose-600 flex items-center gap-1.5">
+              <AlertCircle className="w-4 h-4 shrink-0" /> {loadError}
             </span>
           ) : <div />}
 
-          <Button type="submit" variant="primary" icon={Save}>
-            Save All Settings
+          <Button type="submit" variant="primary" icon={Save} disabled={loadingHotel || saving}>
+            {saving ? 'Saving…' : 'Save settings'}
           </Button>
         </div>
       </form>
+      )}
     </div>
   );
 }

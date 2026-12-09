@@ -25,6 +25,7 @@ import {
   RoomControl
 } from '../models/index.js';
 import { withInventoryLock, inventory } from '../services/localInventory.js';
+import { hotelSettingsPatch, publicSmtp } from '../services/hotelSettings.js';
 import { ENV } from '../config/env.js';
 import {
   createRazorpayOrder,
@@ -1557,15 +1558,29 @@ router.post('/invoices/:id/send-email', requireAuth, requirePermission('invoices
 // Test SMTP connection & optional test email dispatch
 router.post('/email/test-smtp', requireAuth, async (req, res) => {
   try {
-    const { testEmail, smtpConfig } = req.body;
-    let configToTest = smtpConfig;
-
-    if (!configToTest?.user) {
-      const scopeHotelId = resolveHotelScope(req);
-      const hotel = await Hotel.findOne(scopeHotelId ? { hotelId: scopeHotelId } : { 'smtp.user': { $exists: true, $ne: '' } });
-      if (hotel?.smtp?.user) {
-        configToTest = hotel.smtp;
+    const { testEmail, smtpConfig, hotelId } = req.body;
+    let configToTest = { ...(smtpConfig || {}) };
+    const requestedHotelId = Number(hotelId);
+    const scopeHotelId = resolveHotelScope(req);
+    const superadmin = isSuperadminRole(req.admin.role);
+    const targetHotelId = superadmin
+      ? (Number.isFinite(requestedHotelId) ? requestedHotelId : scopeHotelId)
+      : scopeHotelId;
+    if (targetHotelId != null && !String(configToTest.pass || '').trim()) {
+      const hotel = await Hotel.findOne({ hotelId: targetHotelId }).lean();
+      const saved = hotel?.smtp || {};
+      const sameAccount = !configToTest.user || configToTest.user === saved.user;
+      if (sameAccount && saved.user) {
+        configToTest = {
+          ...saved,
+          ...configToTest,
+          user: configToTest.user || saved.user,
+          pass: saved.pass || ''
+        };
       }
+    } else if (!configToTest.user) {
+      const hotel = await Hotel.findOne(scopeHotelId ? { hotelId: scopeHotelId } : { 'smtp.user': { $exists: true, $ne: '' } }).lean();
+      if (hotel?.smtp?.user) configToTest = hotel.smtp;
     }
 
     const verification = await verifySmtpConnection(configToTest);
@@ -2606,16 +2621,19 @@ router.get('/hotel-settings', requireAuth, async (req, res) => {
         tenantId: `HTL-${String(h.hotelId).padStart(3, '0')}`,
         name: setting.name || h.name,
         address: setting.address || h.address || '',
-        phone: setting.phone || '+91 98765 43210',
-        email: setting.email || `reservations@${h.name.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
+        phone: setting.phone || h.phone || '',
+        email: setting.email || h.email || '',
         website: setting.website || 'https://bookstayo.com',
         gstin: setting.gstin || `27AAACB${1000 + Number(h.hotelId)}F1Z5`,
         pan: setting.pan || `AAACB${1000 + Number(h.hotelId)}F`,
         invoicePrefix: setting.invoicePrefix || `INV-H${h.hotelId}-`,
         invoiceTerms: setting.invoiceTerms || '1. Computer-generated tax invoice.\n2. Checkout is 11:00 AM.',
         invoiceNotes: setting.invoiceNotes || `Thank you for staying at ${h.name}!`,
-        taxRate: setting.taxRate || 12,
+        taxRate: setting.taxRate ?? h.taxRate ?? 12,
         currency: setting.currency || '₹',
+        totalRooms: setting.totalRooms ?? h.listedTotalRooms ?? 0,
+        checkInTime: setting.checkInTime || h.checkInTime || '14:00',
+        checkOutTime: setting.checkOutTime || h.checkOutTime || '11:00',
         bankDetails: setting.bankDetails || {
           bankName: 'HDFC Bank Ltd',
           accountNumber: `5020008472910${h.hotelId}`,
@@ -2628,7 +2646,9 @@ router.get('/hotel-settings', requireAuth, async (req, res) => {
 
     if (scopeHotelId != null) {
       const match = merged.find(h => Number(h.hotelId) === scopeHotelId);
-      return res.json(match || merged[0]);
+      if (!match) return res.status(404).json({ error: 'Hotel not found' });
+      const setting = mongoSettings.find(s => Number(s.hotelId) === scopeHotelId) || {};
+      return res.json({ ...match, smtp: publicSmtp(setting.smtp) });
     }
 
     res.json(merged);
@@ -2642,29 +2662,26 @@ router.put('/hotel-settings/:hotelId', requireAuth, requirePermission('hotel_set
     const targetHotelId = Number(req.params.hotelId);
     const scopeHotelId = resolveHotelScope(req);
 
-    if (scopeHotelId != null && scopeHotelId !== targetHotelId) {
-      return res.status(403).json({ error: 'Access denied: You can only update settings for your assigned hotel.' });
+    if (!Number.isFinite(targetHotelId)) {
+      return res.status(400).json({ error: 'Choose a valid hotel.' });
     }
 
-    const updateData = { ...req.body };
-    if (updateData.smtp?.pass) {
-      updateData.smtp.pass = String(updateData.smtp.pass).replace(/\s+/g, '').trim();
+    // A superadmin can edit the property they picked in search, even when another hotel is selected in the header.
+    if (!isSuperadminRole(req.admin.role) && scopeHotelId != null && scopeHotelId !== targetHotelId) {
+      return res.status(403).json({ error: 'Access denied: You can only update settings for your assigned hotel.' });
     }
 
     const updated = await Hotel.findOneAndUpdate(
       { hotelId: targetHotelId },
-      {
-        $set: {
-          ...updateData,
-          hotelId: targetHotelId,
-          tenantId: `HTL-${String(targetHotelId).padStart(3, '0')}`
-        }
-      },
-      { new: true, upsert: true }
+      { $set: hotelSettingsPatch(targetHotelId, req.body) },
+      { new: true }
     );
+    if (!updated) return res.status(404).json({ error: 'Hotel not found' });
 
     await logAudit(req.admin.name, 'HOTEL SETTINGS UPDATED', `Settings updated for Hotel #${targetHotelId}`, targetHotelId, updated.name);
-    res.json(updated);
+    const result = updated.toObject();
+    if (result.smtp) result.smtp = publicSmtp(result.smtp);
+    res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

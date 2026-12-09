@@ -735,9 +735,10 @@ export default function App() {
   });
 
   const saveSettingsMutation = useMutation({
-    mutationFn: api.updateSettings,
+    mutationFn: ({ hotelId, data }) => api.updateHotelSettings(hotelId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dashboardSummary'] });
+      queryClient.invalidateQueries({ queryKey: ['hotels'] });
     }
   });
 
@@ -1756,14 +1757,10 @@ export default function App() {
             )
           )}
           {currentModule === 'settings' && isSuperadmin && (
-            isSummaryLoading ? (
-              <TablePageSkeleton title="Hotel Master Settings" count={5} />
-            ) : (
-              <SettingsPage
-                hotel={currentSummary.hotel || {}}
-                onSaveSettings={(data) => saveSettingsMutation.mutate(data)}
-              />
-            )
+            <SettingsPage
+              hotels={hotels.length ? hotels : (currentSummary.hotel?.hotels || [])}
+              onSaveSettings={(payload) => saveSettingsMutation.mutateAsync(payload)}
+            />
           )}
         </main>
       </div>
