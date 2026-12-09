@@ -132,7 +132,7 @@ function HotelCard({ hotel, onOpenHotel, onOpenInventory, onBookHotel }) {
           <h3 className="font-extrabold text-slate-900 text-sm">{hotel.name}</h3>
           <p className="text-[11px] text-slate-400 mt-1 flex items-start gap-1.5">
             <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-            <span>{hotel.address || 'Address not listed'}</span>
+            <span>{hotel.address || hotel.city || 'Address not listed'}</span>
           </p>
         </div>
 
@@ -142,7 +142,7 @@ function HotelCard({ hotel, onOpenHotel, onOpenInventory, onBookHotel }) {
               <BedDouble className="w-3.5 h-3.5" /> Rooms
             </div>
             <div className="font-extrabold text-slate-900 mt-0.5">
-              {roomCount || (hotel.roomTypes || []).length}
+              {roomCount || hotel.listedTotalRooms || (hotel.roomTypes || []).length}
             </div>
           </div>
           <div className="p-2.5 bg-slate-50 rounded-xl">
@@ -176,9 +176,11 @@ function HotelCard({ hotel, onOpenHotel, onOpenInventory, onBookHotel }) {
               }`}
             >
               <span>{type.soldOut ? `${type.name} · Sold Out` : type.name}</span>
-              <span className="text-slate-500 font-mono text-[9px]">
-                ₹{Number(type.totalPrice || type.price).toLocaleString('en-IN')}
-              </span>
+              {Number(type.price) > 0 && (
+                <span className="text-slate-500 font-mono text-[9px]">
+                  ₹{Number(type.totalPrice || type.price).toLocaleString('en-IN')}
+                </span>
+              )}
             </span>
           ))}
           {(hotel.roomTypes || []).length > 4 && (
@@ -241,6 +243,7 @@ export function HotelsPage({ hotels = [], onBookHotel, onOpenInventory }) {
     return (
       String(hotel.name || '').toLowerCase().includes(q) ||
       String(hotel.address || '').toLowerCase().includes(q) ||
+      String(hotel.city || '').toLowerCase().includes(q) ||
       String(hotel.slug || '').toLowerCase().includes(q)
     );
   });

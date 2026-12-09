@@ -109,7 +109,7 @@ export async function localHotels(dates = {}) {
   // Explicit projection: never expose banking, SMTP secrets or private finance settings.
   return hotels.map(h=>({id:h.hotelId,hotelId:h.hotelId,tenantId:h.tenantId,name:h.name,address:h.address,phone:h.phone,email:h.email,gstin:h.gstin||'',
     taxRate:h.taxRate,checkInTime:h.checkInTime,checkOutTime:h.checkOutTime,slug:h.site?.slug||`hotel-${h.hotelId}`,
-    city:h.site?.destination||'',site:h.site||{},gallery:h.site?.gallery?.length?h.site.gallery:[h.site?.cover].filter(Boolean),
+    city:h.site?.destination||'',listedTotalRooms:Number(h.sourceData?.listedTotalRooms)>0?Number(h.sourceData.listedTotalRooms):null,site:h.site||{},gallery:h.site?.gallery?.length?h.site.gallery:[h.site?.cover].filter(Boolean),
     galleryCategories:(h.site?.galleryCategories??h.sourceData?.galleryCategories??[]).map(g=>({name:g.name,images:g.images})),
     roomTypes:rooms.filter(r=>r.hotelId===h.hotelId).map(r=>({...r,name:r.type,price:r.basePrice,images:r.images?.length?r.images:[h.site?.cover].filter(Boolean)}))}));
 }
