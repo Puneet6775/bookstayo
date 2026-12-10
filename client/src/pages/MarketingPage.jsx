@@ -29,7 +29,7 @@ export function MarketingPage({ bookings = [], coupons = [] }) {
       <Card title="Booking Channel Performance" icon={BarChart3}>
         {channelRows.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="stack-on-mobile w-full text-left text-xs">
               <thead className="border-b border-slate-100 text-[10px] uppercase text-slate-400">
                 <tr>
                   <th className="py-3 pr-4">Booking source</th>
@@ -40,9 +40,9 @@ export function MarketingPage({ bookings = [], coupons = [] }) {
               <tbody className="divide-y divide-slate-100">
                 {channelRows.map((channel) => (
                   <tr key={channel.source}>
-                    <td className="py-3 pr-4 font-semibold text-slate-800">{channel.source}</td>
-                    <td className="py-3 px-4 text-right text-slate-600">{channel.bookings}</td>
-                    <td className="py-3 pl-4 text-right font-semibold text-slate-800">{currency(channel.revenue)}</td>
+                    <td data-label="Source" className="py-3 pr-4 font-semibold text-slate-800">{channel.source}</td>
+                    <td data-label="Bookings" className="py-3 px-4 text-right text-slate-600">{channel.bookings}</td>
+                    <td data-label="Revenue" className="py-3 pl-4 text-right font-semibold text-slate-800">{currency(channel.revenue)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -56,7 +56,7 @@ export function MarketingPage({ bookings = [], coupons = [] }) {
       <Card title="Promotions & Coupon Usage" icon={Megaphone}>
         {coupons.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="stack-on-mobile w-full text-left text-xs">
               <thead className="border-b border-slate-100 text-[10px] uppercase text-slate-400">
                 <tr>
                   <th className="py-3 pr-4">Code</th>
@@ -70,10 +70,10 @@ export function MarketingPage({ bookings = [], coupons = [] }) {
                   const active = !coupon.expiry || coupon.expiry >= today;
                   return (
                     <tr key={coupon._id || coupon.code}>
-                      <td className="py-3 pr-4 font-bold text-slate-800">{coupon.code}</td>
-                      <td className="py-3 px-4 text-slate-600">{coupon.discount}</td>
-                      <td className="py-3 px-4 text-slate-600">{coupon.used || 0} / {coupon.maxUses || 'Unlimited'}</td>
-                      <td className="py-3 pl-4 text-right">
+                      <td data-label="Code" className="py-3 pr-4 font-bold text-slate-800">{coupon.code}</td>
+                      <td data-label="Discount" className="py-3 px-4 text-slate-600">{coupon.discount}</td>
+                      <td data-label="Usage" className="py-3 px-4 text-slate-600">{coupon.used || 0} / {coupon.maxUses || 'Unlimited'}</td>
+                      <td data-label="Status" className="py-3 pl-4 text-right">
                         <Badge variant={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Expired'}</Badge>
                       </td>
                     </tr>

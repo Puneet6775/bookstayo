@@ -28,7 +28,7 @@ export function Modal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 print:static print:p-0 print:block">
+    <div className="fixed inset-0 z-[60] flex items-stretch justify-center p-0 sm:items-center sm:p-4 print:static print:p-0 print:block">
       {/* Backdrop with tint & blur matching backdrop-tint.png */}
       <div
         className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity print:hidden"
@@ -37,10 +37,10 @@ export function Modal({
 
       {/* Modal Dialog */}
       <div
-        className={`relative bg-white rounded-3xl shadow-modal border border-slate-100 w-full ${maxWidth} max-h-[92vh] flex flex-col z-10 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200 print:static print:w-full print:max-w-none print:shadow-none print:border-none print:rounded-none print:overflow-visible print:transform-none`}
+        className={`relative flex h-[100dvh] max-h-[100dvh] w-full ${maxWidth} flex-col overflow-hidden rounded-none border border-slate-100 bg-white shadow-modal z-10 sm:h-auto sm:max-h-[92vh] sm:rounded-3xl print:static print:w-full print:max-w-none print:transform-none print:overflow-visible print:rounded-none print:border-none print:shadow-none`}
       >
         {(title || showClose) && (
-          <div className="p-5 px-6 border-b border-slate-100 flex items-center justify-between print:hidden shrink-0">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-5 sm:px-6 print:hidden">
             <div>
               {title && <h2 className="text-xl font-bold text-slate-800">{title}</h2>}
               {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
@@ -48,18 +48,19 @@ export function Modal({
             {showClose && (
               <button
                 onClick={onClose}
-                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Close"
               >
                 <X className="w-5 h-5" />
               </button>
             )}
           </div>
         )}
-        <div className="p-6 overflow-y-auto flex-1 min-h-0 custom-scrollbar overscroll-contain print:p-0 print:max-h-none print:overflow-visible">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 custom-scrollbar overscroll-contain print:max-h-none print:overflow-visible print:p-0">
           {children}
         </div>
         {footer && (
-          <div className="p-4 px-6 border-t border-slate-200/90 bg-slate-50/95 flex items-center justify-between print:hidden shrink-0 shadow-[0_-4px_12px_rgba(0,0,0,0.03)] z-20">
+          <div className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200/90 bg-slate-50/95 p-4 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(0,0,0,0.03)] sm:px-6 print:hidden">
             {footer}
           </div>
         )}

@@ -90,7 +90,7 @@ export function ReportsPage({
       </div>
 
       {/* 4 Big Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <div className="p-5 bg-white rounded-2xl border border-slate-100 shadow-subtle">
           <span className="text-xs font-bold text-slate-400 uppercase">Average Daily Rate (ADR)</span>
           <div className="text-2xl font-black text-slate-900 mt-1">&#8377;{(stats.adr || 4850).toLocaleString('en-IN')}</div>
@@ -116,7 +116,7 @@ export function ReportsPage({
       {/* Channel Yield Performance Table */}
       <Card title="Booking Channel Performance and Revenue Breakdown">
         <div className="overflow-x-auto -mx-5 -my-2 custom-scrollbar">
-          <table className="w-full text-xs text-left">
+          <table className="stack-on-mobile w-full text-xs text-left">
             <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-100">
               <tr>
                 <th className="py-3 px-5">Source / OTA Channel</th>
@@ -129,16 +129,16 @@ export function ReportsPage({
             <tbody className="divide-y divide-slate-50">
               {channelData.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-400 font-medium">
+                  <td colSpan={5} data-label="" className="py-8 text-center text-slate-400 font-medium">
                     No channel booking records available yet
                   </td>
                 </tr>
               ) : (
                 channelData.map((ch, idx) => (
                   <tr key={idx} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3.5 px-5 font-bold text-slate-900">{ch.name}</td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-700">{ch.count} Bookings</td>
-                    <td className="py-3.5 px-4">
+                    <td data-label="Channel" className="py-3.5 px-5 font-bold text-slate-900">{ch.name}</td>
+                    <td data-label="Bookings" className="py-3.5 px-4 font-semibold text-slate-700">{ch.count} Bookings</td>
+                    <td data-label="Share" className="py-3.5 px-4">
                       <div className="flex items-center gap-2">
                         <div className="w-20 h-2 bg-slate-100 rounded-full overflow-hidden">
                           <div style={{ width: formatPercentage(ch.percentage) }} className="h-full bg-[#84cc16] rounded-full" />
@@ -146,10 +146,10 @@ export function ReportsPage({
                         <span className="font-bold text-slate-700">{formatPercentage(ch.percentage)}</span>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-right font-black text-slate-900">
+                    <td data-label="Revenue" className="py-3.5 px-4 text-right font-black text-slate-900">
                       &#8377;{(ch.revenue || ch.count * 4500).toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 text-center">
+                    <td data-label="Status" className="py-3.5 px-4 text-center">
                       <Badge variant="CLEAN">Optimized</Badge>
                     </td>
                   </tr>

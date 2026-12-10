@@ -170,7 +170,7 @@ export function Sidebar({
   const renderSidebarBody = (isMobile = false) => (
     <>
       {/* Brand Header */}
-      <div className="p-4 pb-3 shrink-0">
+      <div className={`p-4 pb-3 shrink-0 ${isMobile ? 'pt-[max(1rem,env(safe-area-inset-top))]' : ''}`}>
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2 min-w-0">
             <img
@@ -187,7 +187,7 @@ export function Sidebar({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
               title="Close navigation"
               aria-label="Close navigation"
             >
@@ -211,14 +211,16 @@ export function Sidebar({
                 <button
                   key={item.id}
                   onClick={() => handleSelect(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-3 rounded-xl font-semibold transition-all cursor-pointer ${
+                    isMobile ? 'min-h-11 py-3 text-sm' : 'py-2 text-xs'
+                  } ${
                     isActive
                       ? 'bg-lime-100 text-lime-900 shadow-2xs font-bold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-lime-700' : 'text-slate-400'}`} />
+                    <Icon className={`${isMobile ? 'w-5 h-5' : 'w-4 h-4'} shrink-0 ${isActive ? 'text-lime-700' : 'text-slate-400'}`} />
                     <span className="truncate">{item.label}</span>
                   </div>
                   {item.badge ? (
@@ -234,10 +236,12 @@ export function Sidebar({
       </div>
 
       {/* Footer Profile & Logout */}
-      <div className="p-3 border-t border-slate-100 shrink-0">
+      <div className={`p-3 border-t border-slate-100 shrink-0 ${isMobile ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))]' : ''}`}>
         <button
           onClick={handleSignOut}
-          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50/80 rounded-xl transition-colors cursor-pointer"
+          className={`w-full flex items-center gap-2 px-3 font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50/80 rounded-xl transition-colors cursor-pointer ${
+            isMobile ? 'min-h-11 py-3 text-sm' : 'py-2 text-xs'
+          }`}
         >
           <LogOut className="w-4 h-4" />
           <span>Sign Out</span>
@@ -263,7 +267,7 @@ export function Sidebar({
           />
 
           {/* Slide-in sidebar drawer */}
-          <aside className="relative w-72 max-w-[85vw] bg-white flex flex-col h-full select-none z-50 overflow-hidden shadow-2xl animate-in slide-in-from-left duration-200">
+          <aside className="relative flex h-full w-full max-w-full flex-col select-none overflow-hidden bg-white shadow-2xl animate-in slide-in-from-left duration-200 sm:w-80 sm:max-w-[85vw]">
             {renderSidebarBody(true)}
           </aside>
         </div>

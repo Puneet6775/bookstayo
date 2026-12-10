@@ -336,7 +336,7 @@ export function InvoiceEditorModal({
             </button>
           </div>
 
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-xs text-left">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
                 <tr>

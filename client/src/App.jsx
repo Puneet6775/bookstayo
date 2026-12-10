@@ -5,8 +5,10 @@ import { api, authStorage } from './api/client';
 import { AuthPage } from './pages/AuthPage';
 
 // Layout components
+import { Plus } from 'lucide-react';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
+import { MobileTabBar } from './components/layout/MobileTabBar';
 
 // Pages
 import { DashboardPage } from './pages/DashboardPage';
@@ -1225,6 +1227,30 @@ export default function App() {
     'hotels': 'Hotels'
   };
 
+  const mobileTitles = {
+    dashboard: 'Dashboard',
+    'front-desk': 'Front Desk',
+    reservations: 'Reservations',
+    calendar: 'Calendar',
+    rooms: 'Rooms',
+    housekeeping: 'Housekeeping',
+    maintenance: 'Maintenance',
+    guests: 'Guests',
+    leads: 'Leads',
+    communications: 'Inbox',
+    rates: 'Rates',
+    billing: 'Billing',
+    quotations: 'Quotations',
+    reports: 'Reports',
+    marketing: 'Marketing',
+    staff: 'Staff',
+    documents: 'Documents',
+    'audit-log': 'Audit Log',
+    settings: 'Settings',
+    hotels: 'Hotels',
+    website: 'Website'
+  };
+
   // ─── Public Proposal View Handler (Accessible without admin login) ─────────
   if (publicShareKey) {
     if (isPublicQuotationLoading) {
@@ -1276,7 +1302,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen h-dvh max-h-screen w-full max-w-full overflow-hidden bg-[#f8fafc] text-slate-800 font-sans">
+    <div className="crm-shell flex h-dvh max-h-dvh w-full max-w-full overflow-hidden bg-[#f8fafc] text-slate-800 font-sans">
       {/* 1. Left Navigation Sidebar */}
       <Sidebar
         currentModule={currentModule}
@@ -1300,6 +1326,7 @@ export default function App() {
         {/* Top Header */}
         <Header
           moduleTitle={moduleTitles[currentModule] || 'BookStayo PMS'}
+          mobileTitle={mobileTitles[currentModule] || 'BookStayo'}
           breadcrumbs={`Operations / ${moduleTitles[currentModule] || 'Overview'}`}
           onOpenSearch={() => setSearchOpen(true)}
           onOpenNewBooking={() => { setPreselectedRoomForBooking(null); setNewBookingOpen(true); }}
@@ -1332,7 +1359,7 @@ export default function App() {
         />
 
         {/* Dynamic Page Rendering */}
-        <main className="flex-1 p-3 sm:p-5 md:p-6 lg:p-8 overflow-y-auto overflow-x-hidden min-h-0 min-w-0 custom-scrollbar overscroll-contain">
+        <main className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden px-3 pb-40 pt-3 sm:px-5 sm:pt-5 md:p-6 lg:p-8 custom-scrollbar overscroll-contain">
           {currentModule === 'dashboard' && (
             <DashboardPage
               isLoading={isSummaryLoading}
@@ -1763,6 +1790,26 @@ export default function App() {
             />
           )}
         </main>
+        <MobileTabBar
+          currentModule={currentModule}
+          adminUser={adminUser}
+          onSelectModule={(id) => {
+            if (id === 'communications') openMessages();
+            else setCurrentModule(id);
+          }}
+          onOpenMore={() => setMobileNavOpen(true)}
+          unread={unreadMsgs}
+        />
+        {hasPermission(adminUser, 'bookings.create') && (
+          <button
+            type="button"
+            onClick={() => { setPreselectedRoomForBooking(null); setNewBookingOpen(true); }}
+            className="crm-fab fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#84cc16] text-slate-950 shadow-lg shadow-lime-700/30 active:scale-95 md:hidden"
+            aria-label="New reservation"
+          >
+            <Plus className="h-6 w-6" strokeWidth={2.4} />
+          </button>
+        )}
       </div>
 
       {/* 3. Global Search Overlay (Cmd+K) */}

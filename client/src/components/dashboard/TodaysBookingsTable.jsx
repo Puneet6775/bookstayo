@@ -63,7 +63,7 @@ export function TodaysBookingsTable({ bookings = [], isLoading = false, onSelect
       }
     >
       <div className="overflow-x-auto -mx-5 -my-2 custom-scrollbar">
-        <table className="w-full text-xs text-left whitespace-nowrap">
+        <table className="stack-on-mobile w-full text-xs text-left whitespace-nowrap">
           <thead className="bg-slate-50/70 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-y border-slate-100">
             <tr>
               <th className="py-3 px-5">Res ID</th>
@@ -79,7 +79,7 @@ export function TodaysBookingsTable({ bookings = [], isLoading = false, onSelect
           <tbody className="divide-y divide-slate-50">
             {paginated.length === 0 ? (
               <tr>
-                <td colSpan="8" className="text-center py-8 text-slate-400">
+                <td colSpan="8" data-label="" className="text-center py-8 text-slate-400">
                   No reservations found for current filter.
                 </td>
               </tr>
@@ -90,31 +90,31 @@ export function TodaysBookingsTable({ bookings = [], isLoading = false, onSelect
                   onClick={() => onSelectBooking && onSelectBooking(b)}
                   className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
                 >
-                  <td className="py-3.5 px-5 font-bold text-slate-900 group-hover:text-lime-700">
+                  <td data-label="Reservation" className="py-3.5 px-5 font-bold text-slate-900 group-hover:text-lime-700">
                     {publicBookingId(b)}
                   </td>
-                  <td className="py-3.5 px-4 font-bold text-slate-800">
+                  <td data-label="Guest" className="py-3.5 px-4 font-bold text-slate-800">
                     <div className="flex items-center gap-1.5">
                       <span>{b.guest}</span>
                       {b.vip && <Badge variant="VIP GUEST" size="xs">VIP</Badge>}
                     </div>
                   </td>
-                  <td className="py-3.5 px-4 text-slate-600 font-medium">
+                  <td data-label="Room" className="py-3.5 px-4 text-slate-600 font-medium">
                     {b.hotelName ? `${b.hotelName} • ` : ''}{b.roomNumber && b.roomNumber !== 'Unassigned' ? b.roomNumber : (b.roomType || 'Unassigned')}
                   </td>
-                  <td className="py-3.5 px-4 text-slate-500 font-medium">
+                  <td data-label="Dates" className="py-3.5 px-4 text-slate-500 font-medium">
                     {formatDateRange(b.checkIn, b.checkOut)}
                   </td>
-                  <td className="py-3.5 px-4 text-slate-600 font-medium">
+                  <td data-label="Source" className="py-3.5 px-4 text-slate-600 font-medium">
                     {b.source}
                   </td>
-                  <td className="py-3.5 px-4">
+                  <td data-label="Status" className="py-3.5 px-4">
                     <Badge variant={b.status}>{b.status}</Badge>
                   </td>
-                  <td className="py-3.5 px-4">
+                  <td data-label="Payment" className="py-3.5 px-4">
                     <Badge variant={b.paymentStatus}>{b.paymentStatus}</Badge>
                   </td>
-                  <td className="py-3.5 px-5 text-right font-extrabold text-slate-900">
+                  <td data-label="Amount" className="py-3.5 px-5 text-right font-extrabold text-slate-900">
                     ₹{Number(b.amount || 0).toLocaleString('en-IN')}
                   </td>
                 </tr>

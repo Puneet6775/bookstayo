@@ -434,7 +434,7 @@ For bookings or modifications, reply to this message or contact reservations des
       ) : (
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-subtle overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="stack-on-mobile w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50/90 text-slate-600 font-bold uppercase text-[11px] border-b border-slate-200">
                   <th className="py-3.5 px-4">Ref & Date</th>
@@ -450,7 +450,7 @@ For bookings or modifications, reply to this message or contact reservations des
                 {filteredQuotations.map((qt) => (
                   <tr key={qt.id} className="hover:bg-slate-50/60 transition-colors">
                     {/* Ref & Date */}
-                    <td className="py-3.5 px-4">
+                    <td data-label="Reference" className="py-3.5 px-4">
                       <div className="font-mono font-bold text-slate-900">{qt.id}</div>
                       <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
                         <Clock className="w-3 h-3" />
@@ -459,7 +459,7 @@ For bookings or modifications, reply to this message or contact reservations des
                     </td>
 
                     {/* Client / Organization */}
-                    <td className="py-3.5 px-4">
+                    <td data-label="Client" className="py-3.5 px-4">
                       <div className="font-extrabold text-slate-900">{qt.clientName}</div>
                       {qt.clientCompany && (
                         <div className="text-[11px] font-semibold text-slate-600">
@@ -472,8 +472,8 @@ For bookings or modifications, reply to this message or contact reservations des
                     </td>
 
                     {/* Hotel Property */}
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-800 flex items-center gap-1.5">
+                    <td data-label="Property" className="py-3.5 px-4">
+                      <div className="font-bold text-slate-800 flex items-center gap-1.5 justify-end sm:justify-start">
                         <Building2 className="w-3.5 h-3.5 text-lime-600" />
                         <span>{qt.hotelName || 'My Hotel'}</span>
                       </div>
@@ -483,7 +483,7 @@ For bookings or modifications, reply to this message or contact reservations des
                     </td>
 
                     {/* Stay & Room Type */}
-                    <td className="py-3.5 px-4">
+                    <td data-label="Stay" className="py-3.5 px-4">
                       <div className="font-bold text-slate-900">{qt.roomType || 'Deluxe Room'}</div>
                       <div className="text-[11px] text-slate-500">
                         {qt.checkIn} → {qt.checkOut} ({qt.nights || 1} Nights, {qt.roomsCount || 1} Room)
@@ -494,7 +494,7 @@ For bookings or modifications, reply to this message or contact reservations des
                     </td>
 
                     {/* Quotation Amount */}
-                    <td className="py-3.5 px-4 text-right">
+                    <td data-label="Amount" className="py-3.5 px-4 text-right">
                       <div className="text-sm font-black text-slate-950">
                         {qt.currency || '₹'}{Number(qt.total || 0).toLocaleString('en-IN')}
                       </div>
@@ -506,7 +506,7 @@ For bookings or modifications, reply to this message or contact reservations des
                     </td>
 
                     {/* Status */}
-                    <td className="py-3.5 px-4 text-center">
+                    <td data-label="Status" className="py-3.5 px-4 text-center">
                       <Badge variant={getStatusBadgeVariant(qt.status)}>
                         {qt.status || 'Active'}
                       </Badge>
@@ -518,7 +518,7 @@ For bookings or modifications, reply to this message or contact reservations des
                     </td>
 
                     {/* Actions */}
-                    <td className="py-3.5 px-4 text-right">
+                    <td data-label="" className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1">
                         {/* 1-Click WhatsApp Direct Share */}
                         {canShareQuotation && (

@@ -35,12 +35,12 @@ export function Drawer({
         onClick={onClose}
       />
 
-      <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
+      <div className="fixed inset-y-0 right-0 flex w-full max-w-full sm:pl-10">
         <div
-          className={`w-screen ${width} bg-white shadow-drawer border-l border-slate-100 transform transition ease-in-out duration-300 animate-in slide-in-from-right flex flex-col`}
+          className={`flex w-full ${width} max-sm:max-w-none flex-col border-l border-slate-100 bg-white shadow-drawer sm:w-screen`}
         >
           {/* Drawer Header */}
-          <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center justify-between border-b border-slate-100 p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6">
             <div className="flex items-center gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -61,7 +61,7 @@ export function Drawer({
           </div>
 
           {/* Drawer Body */}
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
             {children}
           </div>
         </div>

@@ -3,7 +3,7 @@ import { Card } from '../components/common/Card';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { ContactActions } from '../components/common/ContactActions';
-import { MessageSquare, Send, Search, Mail, Phone } from 'lucide-react';
+import { MessageSquare, Send, Search, Mail, Phone, ArrowLeft } from 'lucide-react';
 import {
   canEmail,
   canMessage,
@@ -117,6 +117,7 @@ export function CommunicationsPage({
 
   const [search, setSearch] = useState('');
   const [selectedKey, setSelectedKey] = useState('');
+  const [showThread, setShowThread] = useState(false);
   const directoryRef = React.useRef(directory);
   directoryRef.current = directory;
   const [channel, setChannel] = useState('WhatsApp');
@@ -139,6 +140,7 @@ export function CommunicationsPage({
     const key = contactKey(unread);
     setSelectedKey(key);
     setSearch('');
+    setShowThread(true);
     requestAnimationFrame(() => {
       document.getElementById(`contact-${key}`)?.scrollIntoView({ block: 'nearest' });
     });
@@ -147,6 +149,7 @@ export function CommunicationsPage({
   const openContact = (item) => {
     setSelectedKey(contactKey(item));
     setDraft('');
+    setShowThread(true);
     if (item.unread && item.unreadIds?.length && onMarkRead) onMarkRead(item.unreadIds);
   };
 
@@ -212,7 +215,7 @@ export function CommunicationsPage({
 
   return (
     <div className="space-y-6 pb-12">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${showThread ? 'hidden lg:flex' : ''}`}>
         <div>
           <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Guest Communications</h2>
           <p className="text-xs text-slate-500">Click-to-action WhatsApp, email, call, and SMS using live reservation contacts</p>
@@ -223,7 +226,7 @@ export function CommunicationsPage({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-4 space-y-4">
+        <div className={`lg:col-span-4 space-y-4 ${showThread ? 'hidden lg:block' : ''}`}>
           <Card title="Guests & reservations">
             <div className="relative mb-3">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -242,7 +245,7 @@ export function CommunicationsPage({
                 <p className="text-[11px] mt-1">Reservations with a phone or email will appear here.</p>
               </div>
             ) : (
-              <div className="space-y-2 max-h-[540px] overflow-y-auto custom-scrollbar overscroll-contain pr-1">
+              <div className="space-y-2 max-h-[calc(100dvh-18rem)] overflow-y-auto custom-scrollbar overscroll-contain pr-1 lg:max-h-[540px]">
                 {filtered.map((item) => {
                   const active = selected && contactKey(selected) === contactKey(item);
                   return (
@@ -297,8 +300,16 @@ export function CommunicationsPage({
           </Card>
         </div>
 
-        <div className="lg:col-span-8 space-y-4">
+        <div className={`lg:col-span-8 space-y-4 ${showThread ? '' : 'hidden lg:block'}`}>
           <Card>
+            <button
+              type="button"
+              onClick={() => setShowThread(false)}
+              className="mb-3 inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 lg:hidden"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              All contacts
+            </button>
             {!selected ? (
               <div className="py-16 text-center text-slate-400 text-sm">Select a guest to message</div>
             ) : (
@@ -389,6 +400,7 @@ export function CommunicationsPage({
                       || (channel !== 'Email' && !canMessage(selected.phone))
                     }
                     onClick={() => sendOnChannel(channel)}
+                    className="w-full sm:w-auto"
                   >
                     {channel === 'Call' ? 'Call now' : `Send on ${channel}`}
                   </Button>

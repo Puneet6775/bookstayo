@@ -300,7 +300,7 @@ export function Select({
       {/* Floating Options Dropdown Menu */}
       {isOpen && (
         <div
-          className={`absolute left-0 z-50 min-w-full w-max max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
+          className={`absolute left-0 z-50 min-w-full w-max max-w-[min(24rem,calc(100vw-2rem))] bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
             dropdownPosition === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } ${menuClassName}`}
           role="listbox"

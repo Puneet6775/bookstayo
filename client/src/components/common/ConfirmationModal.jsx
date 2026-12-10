@@ -55,7 +55,7 @@ export function ConfirmationModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center sm:p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity animate-in fade-in duration-150"
@@ -89,12 +89,12 @@ export function ConfirmationModal({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100">
+        <div className="mt-6 flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-end">
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+            className="w-full cursor-pointer rounded-xl px-4 py-3 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 sm:w-auto sm:py-2"
           >
             {cancelText}
           </button>
@@ -102,7 +102,7 @@ export function ConfirmationModal({
             type="button"
             onClick={onConfirm}
             disabled={isLoading}
-            className={`px-5 py-2 rounded-xl text-xs sm:text-sm font-bold text-white transition-all shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-60 active:scale-95 ${
+            className={`flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white shadow-sm transition-all active:scale-95 disabled:opacity-60 sm:w-auto sm:py-2 ${
               variant === 'danger' || type === 'delete'
                 ? 'bg-rose-600 hover:bg-rose-700 shadow-rose-200'
                 : 'bg-slate-900 hover:bg-slate-800 shadow-slate-300'

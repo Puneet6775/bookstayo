@@ -43,12 +43,12 @@ export function DashboardPage({
     <div className="space-y-6 pb-12">
       {/* Hotel Context Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-white border border-slate-200/90 rounded-2xl shadow-2xs">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-lime-50 border border-lime-200 flex items-center justify-center text-lime-800 text-lg shrink-0">
             🏨
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-black text-slate-900 tracking-tight">
                 {isSuperadmin
                   ? (selectedHotelId === 'ALL' || !selectedHotelId ? 'Consolidated Group Dashboard' : `${hotelScopeName || 'Property'} Dashboard`)
@@ -67,13 +67,13 @@ export function DashboardPage({
         </div>
 
         {isSuperadmin && hotels && hotels.length > 0 && (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
             <span className="text-[11px] font-bold text-slate-500 hidden sm:inline">Switch Property:</span>
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+            <div className="flex w-full min-w-0 items-center gap-1.5 px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:w-auto sm:py-1.5">
               <select
                 value={selectedHotelId || 'ALL'}
                 onChange={(e) => onSelectHotel && onSelectHotel(e.target.value)}
-                className="bg-transparent font-bold text-slate-800 outline-none cursor-pointer text-xs"
+                className="w-full min-w-0 bg-transparent font-bold text-slate-800 outline-none cursor-pointer text-xs"
               >
                 <option value="ALL">🏢 All Hotels (Consolidated)</option>
                 {hotels.map((h) => (

@@ -57,27 +57,27 @@ export function KPICards({ stats = null, isLoading = false, onSelectKPI }) {
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+    <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-5">
       {cards.map((card) => {
         const Icon = card.icon;
         return (
           <div
             key={card.id}
             onClick={() => onSelectKPI && onSelectKPI(card.id)}
-            className={`bg-white rounded-2xl p-5 border border-slate-100 shadow-subtle hover:shadow-card-hover transition-all duration-200 ${
+            className={`bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-100 shadow-subtle hover:shadow-card-hover transition-all duration-200 ${
               onSelectKPI ? 'cursor-pointer hover:border-lime-200 active:scale-[0.99]' : ''
             }`}
             title={`View ${card.title} details`}
           >
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold text-slate-500">{card.title}</span>
+              <span className="text-[11px] font-semibold leading-tight text-slate-500 sm:text-xs">{card.title}</span>
               <div className={`w-8 h-8 rounded-xl ${card.iconBg} flex items-center justify-center`}>
                 <Icon className="w-4 h-4" />
               </div>
             </div>
 
             <div className="flex items-baseline justify-between">
-              <div className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              <div className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
                 {card.value}
               </div>
               <div className={`flex items-center text-xs font-bold gap-0.5 ${

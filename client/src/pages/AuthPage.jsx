@@ -102,7 +102,7 @@ export function AuthPage({ onLoginSuccess }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-center items-center p-4 relative overflow-hidden font-sans">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-slate-900 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] font-sans text-slate-100">
       {/* Dynamic Background Glows */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-lime-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -124,7 +124,7 @@ export function AuthPage({ onLoginSuccess }) {
         </div>
 
         {/* Card */}
-        <div className="bg-slate-800/80 backdrop-blur-xl border border-slate-700/80 p-8 rounded-3xl shadow-2xl shadow-black/40 space-y-6">
+        <div className="space-y-6 rounded-3xl border border-slate-700/80 bg-slate-800/80 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-8">
           {/* Header tabs / Mode title */}
           <div className="flex items-center justify-between pb-3 border-b border-slate-700/60">
             <div>
@@ -218,7 +218,7 @@ export function AuthPage({ onLoginSuccess }) {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full py-2.5 px-4 bg-[#84cc16] hover:bg-lime-500 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-lime-500/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#84cc16] px-4 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-lime-500/25 transition-all hover:bg-lime-500 disabled:opacity-50"
                 >
                   {isLoading ? (
                     <>
@@ -261,7 +261,7 @@ export function AuthPage({ onLoginSuccess }) {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full py-2.5 px-4 bg-[#84cc16] hover:bg-lime-500 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-lime-500/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#84cc16] px-4 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-lime-500/25 transition-all hover:bg-lime-500 disabled:opacity-50"
                 >
                   {isLoading ? (
                     <>
@@ -353,7 +353,7 @@ export function AuthPage({ onLoginSuccess }) {
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full py-2.5 px-4 bg-[#84cc16] hover:bg-lime-500 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-lime-500/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#84cc16] px-4 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-lime-500/25 transition-all hover:bg-lime-500 disabled:opacity-50"
                 >
                   {isLoading ? (
                     <>

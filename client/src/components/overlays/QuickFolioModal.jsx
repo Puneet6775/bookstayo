@@ -362,7 +362,7 @@ Thank you for staying with us!`;
           </div>
 
           {/* 3. Itemized Table */}
-          <div className="border border-slate-200 rounded-xl overflow-hidden text-xs">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 text-xs">
             <table className="w-full text-left">
               <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
                 <tr>

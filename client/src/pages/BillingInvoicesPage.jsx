@@ -234,7 +234,7 @@ export function BillingInvoicesPage({
           }
         >
           <div className="overflow-x-auto -mx-5 -my-2 custom-scrollbar">
-            <table className="w-full text-xs text-left">
+            <table className="stack-on-mobile w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-100">
                 <tr>
                   <th className="py-3 px-5">Invoice #</th>
@@ -259,40 +259,40 @@ export function BillingInvoicesPage({
                       className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
                       onClick={() => onSelectInvoice && onSelectInvoice(inv)}
                     >
-                      <td className="py-3.5 px-5 font-bold font-mono text-slate-900 group-hover:text-lime-700">
+                      <td data-label="Invoice" className="py-3.5 px-5 font-bold font-mono text-slate-900 group-hover:text-lime-700">
                         {inv.id}
                       </td>
-                      <td className="py-3.5 px-4 font-bold text-slate-700">
+                      <td data-label="Hotel" className="py-3.5 px-4 font-bold text-slate-700">
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 text-[11px] font-semibold">
                           <Building2 className="w-3 h-3 text-slate-500" />
                           <span className="max-w-[130px] truncate">{inv.hotelName || 'Primary Property'}</span>
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 font-semibold text-slate-600 font-mono">
+                      <td data-label="Booking" className="py-3.5 px-4 font-semibold text-slate-600 font-mono">
                         {inv.bookingCode || inv.bookingId}
                       </td>
-                      <td className="py-3.5 px-4 font-bold text-slate-800">
+                      <td data-label="Guest" className="py-3.5 px-4 font-bold text-slate-800">
                         {inv.guestName}
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-600">
+                      <td data-label="Room" className="py-3.5 px-4 font-medium text-slate-600">
                         {inv.roomNumber ? `Room ${inv.roomNumber}` : '—'}
                       </td>
-                      <td className="py-3.5 px-4 text-slate-400">
+                      <td data-label="Date" className="py-3.5 px-4 text-slate-400">
                         {inv.date}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-slate-600">
+                      <td data-label="Tax" className="py-3.5 px-4 text-right font-mono text-slate-600">
                         ₹{(inv.tax || 0).toLocaleString('en-IN')}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-black text-slate-900 font-mono">
+                      <td data-label="Total" className="py-3.5 px-4 text-right font-black text-slate-900 font-mono">
                         ₹{inv.total.toLocaleString('en-IN')}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-extrabold text-amber-600 font-mono">
+                      <td data-label="Balance" className="py-3.5 px-4 text-right font-extrabold text-amber-600 font-mono">
                         ₹{(inv.balance || 0).toLocaleString('en-IN')}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td data-label="Status" className="py-3.5 px-4">
                         <Badge variant={inv.status}>{inv.status}</Badge>
                       </td>
-                      <td className="py-3.5 px-4 text-center" onClick={e => e.stopPropagation()}>
+                      <td data-label="" className="py-3.5 px-4 text-center" onClick={e => e.stopPropagation()}>
                         <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => onEditInvoice && onEditInvoice(inv)}
@@ -347,20 +347,20 @@ export function BillingInvoicesPage({
           title="Razorpay Payment Transactions & Audit Trail"
           subtitle="Real-time settlement records authenticated via Razorpay HMAC SHA-256 signatures"
           action={
-            <div className="relative">
+            <div className="relative w-full sm:w-52">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 placeholder="Search transactions..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-lime-500/20 w-52"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-lime-500/20 sm:w-52 sm:py-1.5"
               />
             </div>
           }
         >
           <div className="overflow-x-auto -mx-5 -my-2 custom-scrollbar">
-            <table className="w-full text-xs text-left">
+            <table className="stack-on-mobile w-full text-xs text-left">
               <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-100">
                 <tr>
                   <th className="py-3 px-5">Payment ID</th>
@@ -376,20 +376,20 @@ export function BillingInvoicesPage({
               <tbody className="divide-y divide-slate-50 font-mono">
                 {filteredPayments.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/80">
-                    <td className="py-3 px-5 font-bold text-slate-900">{p.razorpayPaymentId || p.id}</td>
-                    <td className="py-3 px-4 text-slate-500">{p.razorpayOrderId}</td>
-                    <td className="py-3 px-4 font-sans font-bold text-slate-800">{p.guestName}</td>
-                    <td className="py-3 px-4 font-sans">
+                    <td data-label="Payment" className="py-3 px-5 font-bold text-slate-900">{p.razorpayPaymentId || p.id}</td>
+                    <td data-label="Order" className="py-3 px-4 text-slate-500">{p.razorpayOrderId}</td>
+                    <td data-label="Guest" className="py-3 px-4 font-sans font-bold text-slate-800">{p.guestName}</td>
+                    <td data-label="Property" className="py-3 px-4 font-sans">
                       <div className="font-semibold text-slate-800">{p.hotelName || (p.hotelId ? `Hotel #${p.hotelId}` : 'All Properties')}</div>
                     </td>
-                    <td className="py-3 px-4 font-black text-emerald-600">₹{p.amount?.toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 font-sans font-medium text-slate-600">{p.method || 'Online'}</td>
-                    <td className="py-3 px-4">
+                    <td data-label="Amount" className="py-3 px-4 font-black text-emerald-600">₹{p.amount?.toLocaleString('en-IN')}</td>
+                    <td data-label="Method" className="py-3 px-4 font-sans font-medium text-slate-600">{p.method || 'Online'}</td>
+                    <td data-label="Status" className="py-3 px-4">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                         {p.status}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-slate-400 text-[11px]">
+                    <td data-label="When" className="py-3 px-4 text-slate-400 text-[11px]">
                       {p.verifiedAt ? new Date(p.verifiedAt).toLocaleString('en-IN') : 'Just now'}
                     </td>
                   </tr>

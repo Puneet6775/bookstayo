@@ -2,7 +2,8 @@ import React from 'react';
 
 export function Tabs({ tabs, activeTab, onChange, size = 'sm', className = '' }) {
   return (
-    <div className={`inline-flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/60 ${className}`}>
+    <div className={`max-w-full overflow-x-auto no-scrollbar ${className}`}>
+    <div className="inline-flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/60">
       {tabs.map((tab) => {
         const id = typeof tab === 'string' ? tab : tab.id;
         const label = typeof tab === 'string' ? tab : tab.label;
@@ -13,7 +14,7 @@ export function Tabs({ tabs, activeTab, onChange, size = 'sm', className = '' })
           <button
             key={id}
             onClick={() => onChange(id)}
-            className={`flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-medium rounded-lg transition-all duration-150 ${
+            className={`flex min-h-10 items-center gap-1.5 whitespace-nowrap px-3 py-1.5 font-medium rounded-lg transition-all duration-150 ${
               size === 'sm' ? 'text-xs' : 'text-sm'
             } ${
               isActive
@@ -32,6 +33,7 @@ export function Tabs({ tabs, activeTab, onChange, size = 'sm', className = '' })
           </button>
         );
       })}
+    </div>
     </div>
   );
 }

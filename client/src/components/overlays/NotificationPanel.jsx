@@ -52,14 +52,14 @@ export function NotificationPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div className="fixed inset-0 z-[60] overflow-hidden">
       <div
         className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      <div className="fixed top-16 right-4 sm:right-8 z-50 w-full max-w-sm">
-        <div className="bg-white rounded-3xl shadow-drawer border border-slate-100 overflow-hidden animate-in fade-in slide-in-from-top-4 duration-200">
+      <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+7.25rem)] z-[60] w-auto sm:inset-x-auto sm:right-8 sm:top-20 sm:w-full sm:max-w-sm">
+        <div className="max-h-[calc(100dvh-9rem)] overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-drawer animate-in fade-in slide-in-from-top-4 duration-200">
           {/* Header */}
           <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -102,7 +102,7 @@ export function NotificationPanel({
           </div>
 
           {/* Notifications List */}
-          <div className="max-h-[420px] overflow-y-auto divide-y divide-slate-100/70 custom-scrollbar overscroll-contain">
+          <div className="max-h-[min(420px,calc(100dvh-14rem))] divide-y divide-slate-100/70 overflow-y-auto custom-scrollbar overscroll-contain">
             {filtered.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-400">
                 No notifications in {activeTab}

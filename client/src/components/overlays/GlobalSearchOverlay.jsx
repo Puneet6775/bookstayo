@@ -110,13 +110,13 @@ export function GlobalSearchOverlay({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4">
+    <div className="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4 sm:pt-20">
       <div
         className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      <div className="relative bg-white rounded-3xl shadow-modal border border-slate-100 w-full max-w-xl z-10 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative z-10 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-100 bg-white shadow-modal sm:max-h-[80vh]">
         {/* Search Input matching global-search-overlay.png */}
         <div className="p-4 border-b border-slate-100 flex items-center gap-3">
           <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
@@ -154,7 +154,7 @@ export function GlobalSearchOverlay({
         </div>
 
         {/* Results List */}
-        <div className="max-h-[60vh] overflow-y-auto custom-scrollbar overscroll-contain p-3 space-y-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 custom-scrollbar overscroll-contain">
           {/* GUESTS */}
           {guestList.length > 0 && (
             <div>

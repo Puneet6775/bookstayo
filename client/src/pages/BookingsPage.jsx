@@ -112,13 +112,13 @@ export function BookingsPage({
           <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">Booking Management</h2>
           <p className="text-xs text-slate-500">Reservations mapped to hotel inventory, live availability, and room types</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
           {onOpenOtaBooking && (
-            <Button variant="outline" onClick={onOpenOtaBooking}>
+            <Button variant="outline" onClick={onOpenOtaBooking} className="w-full sm:w-auto">
               Add MMT / Goibibo Booking
             </Button>
           )}
-          <Button variant="primary" icon={Plus} onClick={onOpenNewBooking}>
+          <Button variant="primary" icon={Plus} onClick={onOpenNewBooking} className="w-full sm:w-auto">
             Create New Booking
           </Button>
         </div>
@@ -129,21 +129,21 @@ export function BookingsPage({
         action={
           <div className="flex flex-wrap items-center gap-3">
             {/* Search */}
-            <div className="relative">
+            <div className="relative w-full sm:w-48">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 placeholder="Search guest, ID, room..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-lime-500/20 w-48"
+                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-lime-500/20 sm:py-1.5"
               />
             </div>
 
             {/* Source dropdown */}
             <Select
               size="sm"
-              className="!w-48 shrink-0"
+              className="sm:!w-48"
               value={sourceFilter}
               onChange={val => setSourceFilter(val)}
               options={[
@@ -155,7 +155,7 @@ export function BookingsPage({
             {/* Hotel dropdown */}
             <Select
               size="sm"
-              className="!w-44 shrink-0"
+              className="sm:!w-44"
               value={hotelFilter}
               onChange={val => setHotelFilter(val)}
               options={[
@@ -168,7 +168,7 @@ export function BookingsPage({
             {/* Payment dropdown */}
             <Select
               size="sm"
-              className="!w-36 shrink-0"
+              className="sm:!w-36"
               value={paymentFilter}
               onChange={val => setPaymentFilter(val)}
               options={[
@@ -188,7 +188,7 @@ export function BookingsPage({
         }
       >
         <div className="overflow-x-auto -mx-5 -my-2 custom-scrollbar">
-          <table className="w-max min-w-full text-xs text-left">
+          <table className="stack-on-mobile w-max min-w-full text-xs text-left">
             <thead className="bg-slate-50 text-slate-400 font-bold uppercase tracking-wider text-[10px] border-b border-slate-100">
               <tr>
                 {['Booking ID', 'Guest Details', 'Hotel', 'Room Assigned', 'Stay Dates', 'Channel', 'Status', 'Payment'].map((label) => (
@@ -201,7 +201,7 @@ export function BookingsPage({
             <tbody className="divide-y divide-slate-50">
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="py-16 text-center text-sm text-slate-500">
+                  <td colSpan={10} data-label="" className="py-16 text-center text-sm text-slate-500">
                     No bookings match these filters.
                   </td>
                 </tr>
@@ -212,20 +212,20 @@ export function BookingsPage({
                   className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
                   onClick={() => onSelectBooking && onSelectBooking(b)}
                 >
-                  <td className="py-3.5 px-4 font-bold text-slate-900 group-hover:text-lime-700 whitespace-nowrap">
+                  <td data-label="Booking" className="py-3.5 px-4 font-bold text-slate-900 group-hover:text-lime-700 whitespace-nowrap">
                     {publicBookingId(b)}
                   </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
-                    <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                  <td data-label="Guest" className="py-3.5 px-4 whitespace-nowrap">
+                    <div className="font-bold text-slate-900 flex items-center gap-1.5 sm:justify-start justify-end">
                       <span>{b.guest}</span>
                       {b.vip && <Badge variant="VIP GUEST" size="xs">VIP</Badge>}
                     </div>
                     <div className="text-[11px] text-slate-400">{b.phone || '—'}</div>
                   </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
+                  <td data-label="Hotel" className="py-3.5 px-4 whitespace-nowrap">
                     <span className="font-semibold text-slate-800">{b.hotelName || '—'}</span>
                   </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
+                  <td data-label="Room" className="py-3.5 px-4 whitespace-nowrap">
                     <span className="font-bold text-slate-800">{assignedRoom(b)}</span>
                     {(Number(b.quantity) > 1 || b.otaRef) && (
                       <div className="text-[10px] text-slate-400">
@@ -234,10 +234,10 @@ export function BookingsPage({
                       </div>
                     )}
                   </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap font-semibold text-slate-800">
+                  <td data-label="Stay" className="py-3.5 px-4 whitespace-nowrap font-semibold text-slate-800">
                     {formatStayDate(b.checkIn)} {b.checkInTime || '14:00'} → {formatStayDate(b.checkOut)} {b.checkOutTime || '11:00'} · {b.nights}N
                   </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
+                  <td data-label="Channel" className="py-3.5 px-4 whitespace-nowrap">
                     <div className="font-medium text-slate-700">{b.source}</div>
                     {b.assignedStaff && (
                       <div className="text-[10px] text-lime-800 font-bold truncate max-w-[120px]" title={`Sales: ${b.assignedStaff}`}>
@@ -245,16 +245,16 @@ export function BookingsPage({
                       </div>
                     )}
                   </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
+                  <td data-label="Status" className="py-3.5 px-4 whitespace-nowrap">
                     <Badge variant={b.status}>{b.status}</Badge>
                   </td>
-                  <td className="py-3.5 px-4 whitespace-nowrap">
+                  <td data-label="Payment" className="py-3.5 px-4 whitespace-nowrap">
                     <Badge variant={b.paymentStatus}>{b.paymentStatus}</Badge>
                   </td>
-                  <td className="py-3.5 px-4 text-right font-extrabold text-slate-900 whitespace-nowrap">
+                  <td data-label="Total" className="py-3.5 px-4 text-right font-extrabold text-slate-900 whitespace-nowrap">
                     ₹{Number(b.amount || 0).toLocaleString('en-IN')}
                   </td>
-                  <td className="py-3.5 px-4 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                  <td data-label="" className="py-3.5 px-4 text-center whitespace-nowrap" onClick={e => e.stopPropagation()}>
                     <div className="flex items-center justify-center gap-1">
                       <ContactActions
                         name={b.guest}

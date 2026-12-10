@@ -3,6 +3,7 @@ import { Button } from '../common/Button';
 
 export function Header({
   moduleTitle = 'Dashboard',
+  mobileTitle,
   breadcrumbs = 'Operations / Overview',
   onOpenSearch,
   onOpenNewBooking,
@@ -36,13 +37,14 @@ export function Header({
   };
 
   return (
-    <header className="h-16 px-2.5 sm:px-4 md:px-6 bg-white border-b border-slate-100 flex items-center justify-between shrink-0 sticky top-0 z-20 gap-1.5 sm:gap-3 max-w-full overflow-hidden">
+    <header className="bg-white border-b border-slate-100 shrink-0 sticky top-0 z-20 max-w-full">
+      <div className="flex h-14 sm:h-16 items-center justify-between gap-2 px-2.5 sm:px-4 md:px-6">
       {/* 1. Universal Toggle Button + Breadcrumbs & Title */}
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 max-w-[180px] sm:max-w-[260px] md:max-w-xs lg:max-w-sm shrink-0">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
         <button
           type="button"
           onClick={handleToggle}
-          className="p-1.5 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors shrink-0 cursor-pointer"
+          className="-ml-1 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
           title={isSidebarCollapsed ? "Expand Sidebar (Ctrl+B)" : "Collapse Sidebar"}
           aria-label="Toggle navigation menu"
         >
@@ -53,14 +55,15 @@ export function Header({
           <div className="text-[10px] font-semibold text-slate-400 leading-tight truncate hidden md:block">
             {breadcrumbs}
           </div>
-          <h2 className="text-xs sm:text-base lg:text-lg font-extrabold text-slate-900 tracking-tight leading-snug truncate">
-            {moduleTitle}
+          <h2 className="truncate text-base font-extrabold leading-snug tracking-tight text-slate-900 sm:text-base lg:text-lg">
+            <span className="md:hidden">{mobileTitle || moduleTitle}</span>
+            <span className="hidden md:inline">{moduleTitle}</span>
           </h2>
         </div>
       </div>
 
       {/* 2. Hotel & Tenant Switcher / Indicator */}
-      <div className="flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
+      <div className="hidden md:flex items-center gap-1 sm:gap-2 min-w-0 shrink-0">
         {isSuperadmin ? (
           <div className="relative flex items-center min-w-0">
             <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 bg-lime-50/80 border border-lime-200/90 rounded-xl text-xs shadow-2xs min-w-0">
@@ -118,7 +121,16 @@ export function Header({
       </div>
 
       {/* 4. Right Controls */}
-      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+      <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 xl:hidden"
+          title="Search"
+          aria-label="Search"
+        >
+          <Search className="h-4 w-4" />
+        </button>
         {/* + New Reservation Action Button */}
         {canCreateBooking && (
           <Button
@@ -126,7 +138,7 @@ export function Header({
             size="sm"
             icon={Plus}
             onClick={onOpenNewBooking}
-            className="font-bold shadow-xs shadow-lime-200 text-xs px-2 sm:px-2.5 py-1.5 shrink-0"
+            className="hidden md:inline-flex font-bold shadow-xs shadow-lime-200 text-xs px-2 sm:px-2.5 py-1.5 shrink-0"
           >
             <span className="hidden xl:inline">New Reservation</span>
             <span className="hidden sm:inline xl:hidden">Reserve</span>
@@ -136,8 +148,9 @@ export function Header({
         {/* Notifications Icon */}
         <button
           onClick={onOpenNotifications}
-          className="relative p-1.5 sm:p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors shrink-0"
+          className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
           title="Notifications"
+          aria-label="Notifications"
         >
           <Bell className="w-4 h-4" />
           {unreadNotifs > 0 && (
@@ -150,8 +163,9 @@ export function Header({
         {/* Messages Icon */}
         <button
           onClick={onOpenMessages}
-          className="relative p-1.5 sm:p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors shrink-0"
+          className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
           title="Guest Messages"
+          aria-label="Guest messages"
         >
           <MessageSquare className="w-4 h-4" />
           {unreadMsgs > 0 && (
@@ -202,6 +216,35 @@ export function Header({
                 </div>
               </div>
             </button>
+          </div>
+        )}
+      </div>
+      </div>
+
+      <div className="px-3 pb-2.5 md:hidden">
+        {isSuperadmin ? (
+          <label className="flex w-full min-w-0 items-center gap-2 rounded-xl border border-lime-200 bg-lime-50 px-3 py-2">
+            <Building2 className="h-4 w-4 shrink-0 text-lime-700" />
+            <select
+              value={selectedHotelId || 'ALL'}
+              onChange={(e) => onSelectHotel && onSelectHotel(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-sm font-bold text-slate-800 outline-none"
+              aria-label="Property"
+            >
+              <option value="ALL">All hotels</option>
+              {hotels.map((h) => (
+                <option key={h.hotelId || h.id} value={String(h.hotelId || h.id)}>
+                  {h.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div className="flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+            <Building2 className="h-4 w-4 shrink-0 text-slate-500" />
+            <span className="truncate text-sm font-bold text-slate-800">
+              {adminUser?.hotelName || currentHotelName()}
+            </span>
           </div>
         )}
       </div>

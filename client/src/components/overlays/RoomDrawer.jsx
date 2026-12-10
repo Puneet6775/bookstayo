@@ -54,10 +54,10 @@ export function RoomDrawer({
         onClick={onClose}
       />
 
-      <div className="fixed inset-y-0 right-0 flex max-w-full pl-10">
-        <div className="w-screen max-w-md bg-white shadow-drawer border-l border-slate-100 transform transition ease-in-out duration-300 animate-in slide-in-from-right flex flex-col">
+      <div className="fixed inset-y-0 right-0 flex w-full max-w-full sm:pl-10">
+        <div className="flex w-full max-w-none flex-col border-l border-slate-100 bg-white shadow-drawer sm:w-screen sm:max-w-md">
           {/* Header */}
-          <div className="p-6 pb-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center justify-between border-b border-slate-100 p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:p-6 sm:pb-4">
             <div className="flex items-center gap-2.5">
               <h2 className="text-xl font-bold text-slate-900">{room.number}</h2>
               <span className="text-xs px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-medium">
@@ -73,7 +73,7 @@ export function RoomDrawer({
           </div>
 
           {/* Scrollable Content */}
-          <div className="flex-1 overflow-y-auto min-h-0 custom-scrollbar overscroll-contain p-6 space-y-6">
+          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] custom-scrollbar overscroll-contain sm:p-6">
             {canEditRates&&<RoomPriceEditor room={room} onSave={onSaveRates} expanded/>}
             {/* Status Pill & Stay Dates */}
             <div className="flex items-center justify-between gap-2">

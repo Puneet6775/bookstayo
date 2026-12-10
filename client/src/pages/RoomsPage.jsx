@@ -855,7 +855,7 @@ function RoomInventoryBox({ room, onSave }) {
 
   return (
     <form onSubmit={save} className="mt-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
         <label className="block">
           <span className="block text-[9px] font-bold uppercase tracking-wide text-slate-400">Total</span>
           <input type="number" min="0" step="1" value={total} onChange={(e) => setTotal(e.target.value)} className="mt-0.5 w-full px-1.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500/20" />

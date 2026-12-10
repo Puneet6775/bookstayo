@@ -480,7 +480,7 @@ export function HousekeepingPage({
                             key={status}
                             disabled={updatingRoom === room.number}
                             onClick={() => handleUpdateCleanliness(room.number, status)}
-                            className={`py-1.5 px-1 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                            className={`min-h-11 rounded-xl px-1 py-2.5 text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
                               status === 'Dirty'
                                 ? isCurrent
                                   ? 'bg-rose-500 text-white shadow-2xs'

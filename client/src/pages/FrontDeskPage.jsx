@@ -54,7 +54,7 @@ export function FrontDeskPage({
   return (
     <div className="space-y-6 pb-12">
       {/* Front Desk Header Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <div className="p-5 bg-white rounded-2xl border border-slate-100 shadow-subtle flex items-center justify-between">
           <div>
             <span className="text-xs font-semibold text-slate-500">Expected Arrivals</span>

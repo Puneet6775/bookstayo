@@ -209,7 +209,7 @@ export function CalendarPage({
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
             <button
               onClick={() => setOffsetDays(prev => prev - (numDays === 3 ? 3 : 7))}
-              className="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-white hover:text-slate-900 cursor-pointer"
               title="Previous period"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -219,7 +219,7 @@ export function CalendarPage({
             </span>
             <button
               onClick={() => setOffsetDays(prev => prev + (numDays === 3 ? 3 : 7))}
-              className="p-1.5 hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-white hover:text-slate-900 cursor-pointer"
               title="Next period"
             >
               <ChevronRight className="w-4 h-4" />
@@ -242,19 +242,19 @@ export function CalendarPage({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3.5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
           <div className="text-[10px] uppercase font-bold text-slate-400">Total Rooms in View</div>
-          <div className="text-xl font-black text-slate-900 mt-0.5">{filteredRooms.length} Types ({totalUnitsCapacity} units)</div>
+          <div className="mt-0.5 text-base font-black leading-tight text-slate-900 sm:text-xl">{filteredRooms.length} types · {totalUnitsCapacity} units</div>
         </div>
         <div className="p-3.5 bg-emerald-50/60 rounded-2xl border border-emerald-200/60 shadow-2xs">
           <div className="text-[10px] uppercase font-bold text-emerald-700">Available Today</div>
-          <div className="text-xl font-black text-emerald-800 mt-0.5">{todayStats.availableUnits} units free</div>
+          <div className="mt-0.5 text-base font-black leading-tight text-emerald-800 sm:text-xl">{todayStats.availableUnits} free</div>
         </div>
         <div className="p-3.5 bg-blue-50/60 rounded-2xl border border-blue-200/60 shadow-2xs">
           <div className="text-[10px] uppercase font-bold text-blue-700">Occupied Today</div>
-          <div className="text-xl font-black text-blue-900 mt-0.5">{todayStats.bookedUnits} active stay(s)</div>
+          <div className="mt-0.5 text-base font-black leading-tight text-blue-900 sm:text-xl">{todayStats.bookedUnits} in house</div>
         </div>
         <div className="p-3.5 bg-lime-50/60 rounded-2xl border border-lime-200/60 shadow-2xs">
           <div className="text-[10px] uppercase font-bold text-lime-800">Occupancy Rate</div>
-          <div className="text-xl font-black text-slate-900 mt-0.5">{todayStats.occPercent}%</div>
+          <div className="mt-0.5 text-base font-black leading-tight text-slate-900 sm:text-xl">{todayStats.occPercent}%</div>
         </div>
       </div>
 
@@ -284,14 +284,15 @@ export function CalendarPage({
           </div>
         }
       >
-        <div className="overflow-x-auto -mx-5 -my-2 custom-scrollbar">
+        <p className="mb-2 text-[11px] font-semibold text-slate-400 md:hidden">Swipe sideways to move through dates.</p>
+        <div className="overflow-x-auto -mx-4 -my-2 custom-scrollbar sm:-mx-5">
           <table className="w-full text-xs border-collapse">
             <thead>
               {/* Top Row: Date Headers */}
               <tr className="bg-slate-50 border-y border-slate-200">
-                <th className="p-3 px-5 text-left font-bold text-slate-700 w-52 sticky left-0 bg-slate-50 z-20 border-r border-slate-200">
-                  <div className="text-xs font-black text-slate-800">Room & Property</div>
-                  <div className="text-[10px] text-slate-400 font-normal">Click room for quick folio drawer</div>
+                <th className="sticky left-0 z-20 w-28 min-w-28 border-r border-slate-200 bg-slate-50 p-2 text-left font-bold text-slate-700 sm:w-52 sm:min-w-52 sm:p-3 sm:px-5">
+                  <div className="text-xs font-black text-slate-800">Room</div>
+                  <div className="hidden text-[10px] font-normal text-slate-400 sm:block">Click room for quick folio drawer</div>
                 </th>
                 {dates.map((d, i) => {
                   // Compute total available units across all filtered rooms for this date
@@ -302,7 +303,7 @@ export function CalendarPage({
                   return (
                     <th
                       key={i}
-                      className={`p-2.5 text-center font-bold min-w-[130px] border-r border-slate-200/80 transition-colors ${
+                      className={`min-w-[108px] border-r border-slate-200/80 p-1.5 text-center font-bold transition-colors sm:min-w-[130px] sm:p-2.5 ${
                         d.isToday ? 'bg-lime-50/90 text-lime-950 border-x-2 border-x-lime-400' : 'text-slate-700'
                       }`}
                     >
@@ -351,7 +352,7 @@ export function CalendarPage({
                       {/* Left Room Info Column */}
                       <td
                         onClick={() => onSelectRoom && onSelectRoom(room)}
-                        className="p-3 px-5 font-bold text-slate-800 sticky left-0 bg-white hover:bg-slate-50 transition-colors z-10 border-r border-slate-200 cursor-pointer shadow-2xs"
+                        className="sticky left-0 z-10 w-28 min-w-28 cursor-pointer border-r border-slate-200 bg-white p-2 font-bold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 sm:w-52 sm:min-w-52 sm:p-3 sm:px-5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -370,7 +371,7 @@ export function CalendarPage({
                               {formatCurrency(room.price)}/n • {roomCapacity} unit{roomCapacity > 1 ? 's' : ''}
                             </div>
                           </div>
-                          <Badge variant={room.status} size="xs">{room.status}</Badge>
+                          <Badge variant={room.status} size="xs" className="hidden sm:inline-flex">{room.status}</Badge>
                         </div>
                       </td>
 

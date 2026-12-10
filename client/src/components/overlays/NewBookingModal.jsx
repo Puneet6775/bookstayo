@@ -554,19 +554,18 @@ export function NewBookingModal({
       >
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Step Indicator */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 text-xs">
+          <div className="grid grid-cols-2 gap-2 border-b border-slate-100 pb-3 text-xs">
             <div className="flex items-center gap-2">
-              <span className={`w-6 h-6 rounded-full flex items-center justify-center font-bold ${
+              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-bold ${
                 step >= 1 ? 'bg-lime-500 text-white' : 'bg-slate-100 text-slate-500'
               }`}>1</span>
-              <span className="font-semibold text-slate-700">Guest & Sales Information</span>
+              <span className="font-semibold leading-tight text-slate-700">Guest & sales</span>
             </div>
-            <div className="h-0.5 flex-1 mx-4 bg-slate-100" />
             <div className="flex items-center gap-2">
-              <span className={`w-6 h-6 rounded-full flex items-center justify-center font-bold ${
+              <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-bold ${
                 step >= 2 ? 'bg-lime-500 text-white' : 'bg-slate-100 text-slate-500'
               }`}>2</span>
-              <span className="font-semibold text-slate-700">Dates, Timings & Billing</span>
+              <span className="font-semibold leading-tight text-slate-700">Dates & billing</span>
             </div>
           </div>
 
@@ -582,12 +581,12 @@ export function NewBookingModal({
                     <span>Room {formData.roomNumber || '—'}</span>
                     {formData.roomType && <span className="text-xs text-slate-500 font-medium">({formData.roomType})</span>}
                   </div>
-                  <div className="text-xs text-slate-600 flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-lime-600 shrink-0" />
-                    <span>
-                      {formData.checkIn} ({formatTimeDisplay(formData.checkInTime)}) → {formData.checkOut} ({formatTimeDisplay(formData.checkOutTime)})
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-bold">({formData.nights}N)</span>
+                  <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-slate-600">
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-lime-600" />
+                    <span>{formData.checkIn} ({formatTimeDisplay(formData.checkInTime)})</span>
+                    <span aria-hidden="true">→</span>
+                    <span>{formData.checkOut} ({formatTimeDisplay(formData.checkOutTime)})</span>
+                    <span className="text-[10px] font-bold text-slate-500">({formData.nights}N)</span>
                   </div>
                 </div>
                 <div className="sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-lime-200/60 flex sm:flex-col justify-between items-center sm:items-end">
